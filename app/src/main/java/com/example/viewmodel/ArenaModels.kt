@@ -23,9 +23,12 @@ import com.example.chess.engine.SelfTestCaseResult
 import com.example.ui.board.EvalGraphPoint
 
 enum class ArenaTab(val label: String) {
-    ARENA("Arena"),
+    HOME("Home"),
+    BOT_VS_BOT("Bot vs Bot"),
+    HUMAN_VS_BOT("vs Bot"),
+    FRIENDS_MULTIPLAYER("Friends"),
+    TOURNAMENT("Cup"),
     HISTORY("History"),
-    TOURNAMENT("Tournament"),
     SETTINGS("Settings")
 }
 
@@ -91,7 +94,7 @@ data class TournamentStandingRow(
 )
 
 data class ArenaUiState(
-    val selectedTab: ArenaTab = ArenaTab.ARENA,
+    val selectedTab: ArenaTab = ArenaTab.HOME,
     val selectedAnalysisTab: ArenaAnalysisTab = ArenaAnalysisTab.MOVES,
     val whiteBot: BotProfile = BotCatalog.GRANDMASTER,
     val blackBot: BotProfile = BotCatalog.TACTICIAN,
@@ -133,6 +136,7 @@ data class ArenaUiState(
 ) {
     val isInReviewMode: Boolean get() = reviewPly != null
     val activePly: Int get() = reviewPly ?: moveRecords.size
+    val hasActiveBotVsBot: Boolean get() = !outcome.isTerminal && moveRecords.isNotEmpty()
 
     val displayedMoveRecord: MoveRecord?
         get() = when {

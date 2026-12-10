@@ -13,6 +13,8 @@ import com.example.chess.ai.OpeningBook
 import com.example.chess.ai.SearchTelemetry
 import com.example.chess.audio.ChessSoundSynthesizer
 import com.example.chess.audio.ChessSoundType
+import com.example.chess.controller.HumanVsBotController
+import com.example.chess.controller.LocalMultiplayerController
 import com.example.chess.data.ArenaPreferences
 import com.example.chess.data.ArenaRepository
 import com.example.chess.data.BoardTheme
@@ -41,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.random.Random
 
@@ -56,12 +59,32 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<ArenaUiState> = _uiState.asStateFlow()
 
     private val moveMutex = Mutex()
+    private val botVsBotGeneration = AtomicLong(0L)
     private var playbackJob: Job? = null
     private var autoTournamentJob: Job? = null
     private var fixturesObserveJob: Job? = null
+    private var resumeBotBattleAfterLifecycle = false
 
     private val positionCounts = HashMap<Long, Int>()
     private val uciHistory = mutableListOf<String>()
+
+    val humanVsBotController = HumanVsBotController(
+        scope = viewModelScope,
+        repository = repository,
+        soundSynth = soundSynth,
+        isSoundEnabled = { _uiState.value.settings.soundEnabled },
+        isClaimDrawsEnabled = { _uiState.value.settings.claimThreefoldAndFifty },
+        onMessage = ::showMessage
+    )
+
+    val localMultiplayerController = LocalMultiplayerController(
+        scope = viewModelScope,
+        repository = repository,
+        soundSynth = soundSynth,
+        isSoundEnabled = { _uiState.value.settings.soundEnabled },
+        isClaimDrawsEnabled = { _uiState.value.settings.claimThreefoldAndFifty },
+        onMessage = ::showMessage
+    )
 
     init {
         val initPos = ChessRules.initialPosition()
@@ -116,7 +139,28 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(tab: ArenaTab) {
+        if (tab != ArenaTab.BOT_VS_BOT && _uiState.value.playbackStatus == MatchPlaybackStatus.RUNNING) {
+            pauseBattle()
+        }
         _uiState.update { it.copy(selectedTab = tab) }
+    }
+
+    fun onAppPaused() {
+        if (_uiState.value.playbackStatus == MatchPlaybackStatus.RUNNING) {
+            resumeBotBattleAfterLifecycle = true
+            pauseBattle()
+        } else {
+            resumeBotBattleAfterLifecycle = false
+        }
+        humanVsBotController.onAppPaused()
+    }
+
+    fun onAppResumed() {
+        if (resumeBotBattleAfterLifecycle && _uiState.value.selectedTab == ArenaTab.BOT_VS_BOT) {
+            resumeBotBattleAfterLifecycle = false
+            startOrResumeBattle()
+        }
+        humanVsBotController.onAppResumed()
     }
 
     fun selectAnalysisTab(tab: ArenaAnalysisTab) {
@@ -253,6 +297,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restartMatch(autoStart: Boolean = false, keepTournamentFixture: Boolean = false) {
+        botVsBotGeneration.incrementAndGet()
         playbackJob?.cancel()
         playbackJob = null
         botSearchEngine.clearTables()
@@ -421,7 +466,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
                 uciHistory.addAll(hist)
                 _uiState.update { cur ->
                     cur.copy(
-                        selectedTab = ArenaTab.ARENA,
+                        selectedTab = ArenaTab.BOT_VS_BOT,
                         whiteBot = BotCatalog.byNameOrDefault(match.whiteBotId),
                         blackBot = BotCatalog.byNameOrDefault(match.blackBotId),
                         livePosition = pos,
@@ -456,6 +501,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     // --- Core Single-Move Execution ---
 
     private suspend fun executeSingleMoveInternal(): Boolean = moveMutex.withLock {
+        val gen = botVsBotGeneration.get()
         val state = _uiState.value
         if (state.outcome.isTerminal) return false
 
@@ -531,6 +577,9 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
                 botTelemetry = botResult.telemetry
             )
         }
+
+        // Discard stale AI computation if match was restarted or switched mid-calculation
+        if (botVsBotGeneration.get() != gen) return false
 
         // Apply state atomically on Main
         uciHistory.add(result.uci)
@@ -732,7 +781,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
         val b = BotCatalog.byNameOrDefault(fixture.blackBotId)
         _uiState.update {
             it.copy(
-                selectedTab = ArenaTab.ARENA,
+                selectedTab = ArenaTab.BOT_VS_BOT,
                 whiteBot = w,
                 blackBot = b,
                 activeFixtureInArena = fixture

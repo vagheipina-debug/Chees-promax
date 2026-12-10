@@ -215,4 +215,7 @@ sealed class GameOutcome(
     data object DrawFiftyMoveRule : GameOutcome(true, "1/2-1/2", "Draw", "50-Move Rule (Claimed)", null)
     data object DrawSeventyFiveMoveRule : GameOutcome(true, "1/2-1/2", "Draw", "75-Move Rule (Automatic FIDE)", null)
     data object DrawInsufficientMaterial : GameOutcome(true, "1/2-1/2", "Draw", "Insufficient Material", null)
+    data object DrawByAgreement : GameOutcome(true, "1/2-1/2", "Draw", "Mutual Agreement", null)
+    data object WhiteWinsResignation : GameOutcome(true, "1-0", "White Wins", "Black Resigned", PieceColor.WHITE)
+    data object BlackWinsResignation : GameOutcome(true, "0-1", "Black Wins", "White Resigned", PieceColor.BLACK)
 }

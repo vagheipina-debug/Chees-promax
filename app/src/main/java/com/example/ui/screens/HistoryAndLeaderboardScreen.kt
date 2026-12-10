@@ -291,6 +291,13 @@ private fun MatchHistoryListView(
         items(history, key = { it.id }) { match ->
             val wBot = BotCatalog.byNameOrDefault(match.whiteBotId)
             val bBot = BotCatalog.byNameOrDefault(match.blackBotId)
+            val whiteLabel = match.whiteDisplayName.ifBlank { wBot.shortName }
+            val blackLabel = match.blackDisplayName.ifBlank { bBot.shortName }
+            val (modeLabel, modeColor) = when (match.gameMode) {
+                "HUMAN_VS_BOT" -> "HUMAN VS BOT" to ArenaColors.TacticalCyan
+                "FRIENDS_LOCAL" -> "FRIENDS" to ArenaColors.GoldAccent
+                else -> "BOT VS BOT" to ArenaColors.ElectricGreen
+            }
 
             Column(
                 modifier = Modifier
@@ -306,10 +313,26 @@ private fun MatchHistoryListView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = ArenaColors.ElectricGreen, modifier = Modifier.size(16.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(modeColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = modeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = modeColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         Text(
-                            text = "${wBot.shortName} vs ${bBot.shortName}",
+                            text = "$whiteLabel vs $blackLabel",
                             style = MaterialTheme.typography.titleSmall,
                             color = ArenaColors.TextPrimary,
                             maxLines = 1,
@@ -322,7 +345,12 @@ private fun MatchHistoryListView(
                             .background(ArenaColors.ElectricGreen.copy(alpha = 0.18f))
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
-                        Text(match.resultCode, style = MaterialTheme.typography.labelSmall, color = ArenaColors.ElectricGreen, fontWeight = FontWeight.Bold)
+                        Text(
+                            match.resultCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ArenaColors.ElectricGreen,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
@@ -341,20 +369,24 @@ private fun MatchHistoryListView(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "W: ${String.format("%.0f", match.whiteAccuracy)}% (${String.format("%.0f", match.whiteAcpl)} ACPL)  •  B: ${String.format("%.0f", match.blackAccuracy)}% (${String.format("%.0f", match.blackAcpl)} ACPL)",
+                        text = if (match.gameMode == "FRIENDS_LOCAL") {
+                            "Local Offline Match • No Clock • No AI"
+                        } else {
+                            "W: ${String.format("%.0f", match.whiteAccuracy)}% (${String.format("%.0f", match.whiteAcpl)} ACPL)  •  B: ${String.format("%.0f", match.blackAccuracy)}% (${String.format("%.0f", match.blackAcpl)} ACPL)"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = ArenaColors.TacticalCyan
+                        color = if (match.gameMode == "FRIENDS_LOCAL") ArenaColors.GoldAccent else ArenaColors.TacticalCyan
                     )
                     Row {
                         IconButton(
                             onClick = { onLoadReview(match) },
-                            modifier = Modifier.size(40.dp).testTag("review_saved_match_${match.id}")
+                            modifier = Modifier.size(48.dp).testTag("review_saved_match_${match.id}")
                         ) {
                             Icon(Icons.Filled.Visibility, contentDescription = "Review saved match", tint = ArenaColors.ElectricGreen, modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = { onCopyPgn(match.pgn) },
-                            modifier = Modifier.size(40.dp).testTag("copy_saved_pgn_${match.id}")
+                            modifier = Modifier.size(48.dp).testTag("copy_saved_pgn_${match.id}")
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy saved PGN", tint = ArenaColors.TextSecondary, modifier = Modifier.size(18.dp))
                         }

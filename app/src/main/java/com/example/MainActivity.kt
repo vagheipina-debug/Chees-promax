@@ -9,6 +9,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,18 +30,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,27 +58,34 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.screens.ArenaScreen
+import com.example.ui.screens.FriendsMultiplayerScreen
 import com.example.ui.screens.GameEndResultDialog
 import com.example.ui.screens.HistoryAndLeaderboardScreen
+import com.example.ui.screens.HomeMenuScreen
+import com.example.ui.screens.HumanVsBotScreen
 import com.example.ui.screens.MatchupSelectorSheet
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TournamentScreen
@@ -112,8 +128,25 @@ fun ChessArenaApp(
     viewModel: ArenaViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val humanVsBotState by viewModel.humanVsBotController.state.collectAsStateWithLifecycle()
+    val friendsState by viewModel.localMultiplayerController.state.collectAsStateWithLifecycle()
+
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Cleanly pause/resume engine work across Android app backgrounding
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.onAppPaused()
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppResumed()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(state.isFullscreen) {
         onApplyFullscreen(state.isFullscreen)
@@ -127,15 +160,25 @@ fun ChessArenaApp(
         }
     }
 
-    // Back button from secondary tabs returns to Arena cleanly
-    BackHandler(enabled = state.selectedTab != ArenaTab.ARENA) {
-        viewModel.selectTab(ArenaTab.ARENA)
+    // System back button returns to Main Menu from any mode or secondary screen
+    BackHandler(enabled = state.selectedTab != ArenaTab.HOME) {
+        viewModel.selectTab(ArenaTab.HOME)
     }
 
     fun copyToClipboard(label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, text))
         viewModel.showMessage("$label copied to clipboard")
+    }
+
+    val bottomNavTabs = remember {
+        listOf(
+            ArenaTab.HOME,
+            ArenaTab.BOT_VS_BOT,
+            ArenaTab.HUMAN_VS_BOT,
+            ArenaTab.FRIENDS_MULTIPLAYER,
+            ArenaTab.HISTORY
+        )
     }
 
     Scaffold(
@@ -146,9 +189,11 @@ fun ChessArenaApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             ArenaTopBar(
+                selectedTab = state.selectedTab,
                 status = state.playbackStatus,
                 soundEnabled = state.settings.soundEnabled,
                 isFullscreen = state.isFullscreen,
+                onNavigateHome = { viewModel.selectTab(ArenaTab.HOME) },
                 onToggleSound = viewModel::toggleSound,
                 onToggleFullscreen = viewModel::toggleFullscreen,
                 onOpenSettings = { viewModel.selectTab(ArenaTab.SETTINGS) }
@@ -161,19 +206,28 @@ fun ChessArenaApp(
                     tonalElevation = 0.dp,
                     windowInsets = WindowInsets.navigationBars
                 ) {
-                    ArenaTab.entries.forEach { tab ->
+                    bottomNavTabs.forEach { tab ->
                         val selected = state.selectedTab == tab
                         val icon = when (tab) {
-                            ArenaTab.ARENA -> if (selected) Icons.Filled.SportsEsports else Icons.Outlined.SportsEsports
+                            ArenaTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+                            ArenaTab.BOT_VS_BOT -> if (selected) Icons.Filled.SmartToy else Icons.Outlined.SmartToy
+                            ArenaTab.HUMAN_VS_BOT -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+                            ArenaTab.FRIENDS_MULTIPLAYER -> if (selected) Icons.Filled.Groups else Icons.Outlined.Groups
                             ArenaTab.HISTORY -> if (selected) Icons.Filled.History else Icons.Outlined.History
-                            ArenaTab.TOURNAMENT -> if (selected) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents
-                            ArenaTab.SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+                            else -> Icons.Filled.Home
                         }
                         NavigationBarItem(
                             selected = selected,
                             onClick = { viewModel.selectTab(tab) },
                             icon = { Icon(icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ArenaColors.ElectricGreen,
                                 selectedTextColor = ArenaColors.ElectricGreen,
@@ -193,59 +247,140 @@ fun ChessArenaApp(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (state.selectedTab) {
-                ArenaTab.ARENA -> ArenaScreen(
-                    state = state,
-                    onStartOrResume = viewModel::startOrResumeBattle,
-                    onPause = viewModel::pauseBattle,
-                    onStepOne = viewModel::stepOneMove,
-                    onRestart = { viewModel.restartMatch(autoStart = false) },
-                    onFlipBoard = viewModel::flipBoard,
-                    onRandomMatch = { viewModel.randomMatch(autoStart = true) },
-                    onCopyPgn = { copyToClipboard("PGN", viewModel.buildCurrentPgn()) },
-                    onCopyFen = { copyToClipboard("FEN", viewModel.currentFen()) },
-                    onSelectSpeed = viewModel::setSpeedPreset,
-                    onOpenMatchupSheet = { viewModel.toggleMatchupSheet(true) },
-                    onSelectAnalysisTab = viewModel::selectAnalysisTab,
-                    onJumpReviewPly = viewModel::jumpToReviewPly,
-                    onReviewPrev = viewModel::stepReviewPrev,
-                    onReviewNext = viewModel::stepReviewNext,
-                    onReviewFirst = viewModel::stepReviewFirst,
-                    onReturnLive = viewModel::returnToLive,
-                    onSetFilter = viewModel::setClassificationFilter
-                )
+            AnimatedContent(
+                targetState = state.selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+                },
+                label = "arena_screen_transition"
+            ) { currentTab ->
+                when (currentTab) {
+                    ArenaTab.HOME -> HomeMenuScreen(
+                        hasActiveBotVsBot = state.hasActiveBotVsBot,
+                        hasActiveHumanVsBot = humanVsBotState.hasActiveMatch,
+                        hasActiveFriendsMatch = friendsState.hasActiveMatch,
+                        totalSavedGames = state.savedHistory.size,
+                        onNavigate = viewModel::selectTab
+                    )
 
-                ArenaTab.HISTORY -> HistoryAndLeaderboardScreen(
-                    state = state,
-                    onLoadReview = viewModel::loadSavedMatchForReview,
-                    onCopyPgn = { pgn -> copyToClipboard("Match PGN", pgn) }
-                )
-
-                ArenaTab.TOURNAMENT -> {
-                    val standings = remember(state.activeTournamentFixtures) {
-                        viewModel.computeStandings(state.activeTournamentFixtures)
-                    }
-                    TournamentScreen(
+                    ArenaTab.BOT_VS_BOT -> ArenaScreen(
                         state = state,
-                        standings = standings,
-                        onCreateTournament = viewModel::createTournament,
-                        onStartAutoTournament = viewModel::startAutoTournament,
-                        onStopAutoTournament = viewModel::stopAutoTournament,
-                        onWatchFixtureLive = viewModel::watchTournamentFixtureLive
+                        onStartOrResume = viewModel::startOrResumeBattle,
+                        onPause = viewModel::pauseBattle,
+                        onStepOne = viewModel::stepOneMove,
+                        onRestart = { viewModel.restartMatch(autoStart = false) },
+                        onFlipBoard = viewModel::flipBoard,
+                        onRandomMatch = { viewModel.randomMatch(autoStart = true) },
+                        onCopyPgn = { copyToClipboard("PGN", viewModel.buildCurrentPgn()) },
+                        onCopyFen = { copyToClipboard("FEN", viewModel.currentFen()) },
+                        onSelectSpeed = viewModel::setSpeedPreset,
+                        onOpenMatchupSheet = { viewModel.toggleMatchupSheet(true) },
+                        onSelectAnalysisTab = viewModel::selectAnalysisTab,
+                        onJumpReviewPly = viewModel::jumpToReviewPly,
+                        onReviewPrev = viewModel::stepReviewPrev,
+                        onReviewNext = viewModel::stepReviewNext,
+                        onReviewFirst = viewModel::stepReviewFirst,
+                        onReturnLive = viewModel::returnToLive,
+                        onSetFilter = viewModel::setClassificationFilter
+                    )
+
+                    ArenaTab.HUMAN_VS_BOT -> HumanVsBotScreen(
+                        state = humanVsBotState,
+                        arenaSettings = state.settings,
+                        onSelectDifficulty = viewModel.humanVsBotController::selectDifficulty,
+                        onSelectBot = viewModel.humanVsBotController::selectBotOpponent,
+                        onSelectColor = viewModel.humanVsBotController::selectColorPreference,
+                        onUpdateAssistance = viewModel.humanVsBotController::updateAssistance,
+                        onStartNewGame = viewModel.humanVsBotController::startNewGame,
+                        onOpenSetup = viewModel.humanVsBotController::openSetup,
+                        onSquareTapped = viewModel.humanVsBotController::onSquareTapped,
+                        onDragMove = viewModel.humanVsBotController::onDragMoveAttempt,
+                        onConfirmPromotion = viewModel.humanVsBotController::confirmPromotion,
+                        onCancelPromotion = viewModel.humanVsBotController::cancelPromotion,
+                        onUndo = viewModel.humanVsBotController::undoMove,
+                        onHint = viewModel.humanVsBotController::requestHint,
+                        onRestart = viewModel.humanVsBotController::restartMatch,
+                        onFlipBoard = viewModel.humanVsBotController::flipBoard,
+                        onResign = viewModel.humanVsBotController::resign,
+                        onOfferDraw = viewModel.humanVsBotController::offerDraw,
+                        onAnalyzeCompleted = viewModel.humanVsBotController::analyzeCompletedGame,
+                        onDismissEndModal = viewModel.humanVsBotController::dismissEndModal,
+                        onJumpReviewPly = viewModel.humanVsBotController::jumpToReviewPly,
+                        onReviewPrev = viewModel.humanVsBotController::stepReviewPrev,
+                        onReviewNext = viewModel.humanVsBotController::stepReviewNext,
+                        onReturnLive = viewModel.humanVsBotController::returnToLive,
+                        onCopyPgn = { copyToClipboard("Human vs Bot PGN", viewModel.humanVsBotController.buildPgn()) },
+                        onCopyFen = { copyToClipboard("FEN", viewModel.humanVsBotController.currentFen()) }
+                    )
+
+                    ArenaTab.FRIENDS_MULTIPLAYER -> FriendsMultiplayerScreen(
+                        state = friendsState,
+                        arenaSettings = state.settings,
+                        onUpdateSetup = { p1, p2, color, autoFlip, privacy, undo, legal ->
+                            viewModel.localMultiplayerController.updateSetup(
+                                player1Name = p1,
+                                player2Name = p2,
+                                player1Color = color,
+                                autoFlipBoard = autoFlip,
+                                privacyScreenEnabled = privacy,
+                                undoEnabled = undo,
+                                showLegalMoves = legal
+                            )
+                        },
+                        onStartLocalMatch = viewModel.localMultiplayerController::startLocalMatch,
+                        onOpenSetup = viewModel.localMultiplayerController::openSetup,
+                        onRevealTurn = viewModel.localMultiplayerController::revealNextPlayerTurn,
+                        onSquareTapped = viewModel.localMultiplayerController::onSquareTapped,
+                        onDragMove = viewModel.localMultiplayerController::onDragMoveAttempt,
+                        onConfirmPromotion = viewModel.localMultiplayerController::confirmPromotion,
+                        onCancelPromotion = viewModel.localMultiplayerController::cancelPromotion,
+                        onUndo = viewModel.localMultiplayerController::undoMove,
+                        onToggleAutoFlip = viewModel.localMultiplayerController::toggleAutoFlip,
+                        onTogglePrivacy = viewModel.localMultiplayerController::togglePrivacyScreen,
+                        onManualFlip = viewModel.localMultiplayerController::toggleManualFlip,
+                        onResignActive = viewModel.localMultiplayerController::resignActivePlayer,
+                        onRequestDrawOffer = viewModel.localMultiplayerController::requestDrawOffer,
+                        onRespondDrawOffer = viewModel.localMultiplayerController::respondToDrawOffer,
+                        onDismissEndModal = viewModel.localMultiplayerController::dismissEndModal,
+                        onJumpReviewPly = viewModel.localMultiplayerController::jumpToReviewPly,
+                        onReviewPrev = viewModel.localMultiplayerController::stepReviewPrev,
+                        onReviewNext = viewModel.localMultiplayerController::stepReviewNext,
+                        onReturnLive = viewModel.localMultiplayerController::returnToLive,
+                        onCopyPgn = { copyToClipboard("Friends Match PGN", viewModel.localMultiplayerController.buildPgn()) }
+                    )
+
+                    ArenaTab.HISTORY -> HistoryAndLeaderboardScreen(
+                        state = state,
+                        onLoadReview = viewModel::loadSavedMatchForReview,
+                        onCopyPgn = { pgn -> copyToClipboard("Match PGN", pgn) }
+                    )
+
+                    ArenaTab.TOURNAMENT -> {
+                        val standings = remember(state.activeTournamentFixtures) {
+                            viewModel.computeStandings(state.activeTournamentFixtures)
+                        }
+                        TournamentScreen(
+                            state = state,
+                            standings = standings,
+                            onCreateTournament = viewModel::createTournament,
+                            onStartAutoTournament = viewModel::startAutoTournament,
+                            onStopAutoTournament = viewModel::stopAutoTournament,
+                            onWatchFixtureLive = viewModel::watchTournamentFixtureLive
+                        )
+                    }
+
+                    ArenaTab.SETTINGS -> SettingsScreen(
+                        state = state,
+                        onUpdateSettings = viewModel::updateSettings,
+                        onRunSelfTests = viewModel::runEngineSelfTests,
+                        onResetStats = viewModel::resetAllStatistics
                     )
                 }
-
-                ArenaTab.SETTINGS -> SettingsScreen(
-                    state = state,
-                    onUpdateSettings = viewModel::updateSettings,
-                    onRunSelfTests = viewModel::runEngineSelfTests,
-                    onResetStats = viewModel::resetAllStatistics
-                )
             }
         }
     }
 
-    if (state.showMatchupSheet) {
+    if (state.showMatchupSheet && state.selectedTab == ArenaTab.BOT_VS_BOT) {
         MatchupSelectorSheet(
             currentWhite = state.whiteBot.id,
             currentBlack = state.blackBot.id,
@@ -255,7 +390,7 @@ fun ChessArenaApp(
         )
     }
 
-    if (state.showEndModal && state.outcome.isTerminal) {
+    if (state.showEndModal && state.outcome.isTerminal && state.selectedTab == ArenaTab.BOT_VS_BOT) {
         GameEndResultDialog(
             state = state,
             pgn = viewModel.buildCurrentPgn(),
@@ -273,9 +408,11 @@ fun ChessArenaApp(
 
 @Composable
 private fun ArenaTopBar(
+    selectedTab: ArenaTab,
     status: MatchPlaybackStatus,
     soundEnabled: Boolean,
     isFullscreen: Boolean,
+    onNavigateHome: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onOpenSettings: () -> Unit
@@ -288,12 +425,22 @@ private fun ArenaTopBar(
         MatchPlaybackStatus.READY -> ArenaColors.TextSecondary
     }
 
+    val barTitle = when (selectedTab) {
+        ArenaTab.HOME -> "Chess Bot Arena"
+        ArenaTab.BOT_VS_BOT -> "Bot vs Bot"
+        ArenaTab.HUMAN_VS_BOT -> "Human vs Bot"
+        ArenaTab.FRIENDS_MULTIPLAYER -> "Friends Offline"
+        ArenaTab.TOURNAMENT -> "Tournament"
+        ArenaTab.HISTORY -> "History & Ranks"
+        ArenaTab.SETTINGS -> "Settings"
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(ArenaColors.SurfaceDark)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -302,36 +449,56 @@ private fun ArenaTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_launcher_chess_arena_1796889542194),
-                contentDescription = "Chess Bot Arena Logo",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, ArenaColors.ElectricGreen.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-            )
-            Text(
-                text = "Chess Bot Arena",
-                style = MaterialTheme.typography.titleMedium,
-                color = ArenaColors.TextPrimary
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(statusColor.copy(alpha = 0.16f))
-                    .border(1.dp, statusColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
-            ) {
-                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(statusColor))
-                Text(
-                    text = status.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusColor,
-                    fontWeight = FontWeight.Bold
+            if (selectedTab != ArenaTab.HOME) {
+                IconButton(
+                    onClick = onNavigateHome,
+                    modifier = Modifier.size(48.dp).testTag("top_back_home")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to main menu",
+                        tint = ArenaColors.TextPrimary
+                    )
+                }
+            } else {
+                Image(
+                    painter = painterResource(id = R.drawable.img_launcher_chess_arena_1796889542194),
+                    contentDescription = "Chess Bot Arena Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, ArenaColors.ElectricGreen.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                 )
+            }
+
+            Text(
+                text = barTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = ArenaColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (selectedTab == ArenaTab.BOT_VS_BOT) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(statusColor.copy(alpha = 0.16f))
+                        .border(1.dp, statusColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(statusColor))
+                    Text(
+                        text = status.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
@@ -365,7 +532,7 @@ private fun ArenaTopBar(
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "Open settings",
-                    tint = ArenaColors.TextSecondary,
+                    tint = if (selectedTab == ArenaTab.SETTINGS) ArenaColors.ElectricGreen else ArenaColors.TextSecondary,
                     modifier = Modifier.size(20.dp)
                 )
             }

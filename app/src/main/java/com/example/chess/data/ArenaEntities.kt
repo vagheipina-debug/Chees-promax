@@ -26,7 +26,10 @@ data class MatchHistoryEntity(
     val pgn: String,
     val movesUciCsv: String,
     val timestampMs: Long = System.currentTimeMillis(),
-    val tournamentId: Long? = null
+    val tournamentId: Long? = null,
+    val gameMode: String = "BOT_VS_BOT", // BOT_VS_BOT, HUMAN_VS_BOT, FRIENDS_LOCAL
+    val whiteDisplayName: String = "",
+    val blackDisplayName: String = ""
 )
 
 @Entity(tableName = "bot_stats")

@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.flowOf
         TournamentEntity::class,
         TournamentFixtureEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ChessArenaDatabase : RoomDatabase() {
@@ -168,6 +168,61 @@ class ArenaRepository(private val db: ChessArenaDatabase?) {
                 }
                 database.headToHeadDao().upsert(hUpdated)
             }
+        }
+    }
+
+    suspend fun recordCustomModeMatch(
+        gameMode: String,
+        whiteName: String,
+        blackName: String,
+        whiteBotId: String,
+        blackBotId: String,
+        outcome: GameOutcome,
+        totalMoves: Int,
+        durationMs: Long,
+        whiteAccuracy: Double,
+        blackAccuracy: Double,
+        whiteAcpl: Double,
+        blackAcpl: Double,
+        ecoCode: String?,
+        openingName: String?,
+        pgn: String,
+        movesUci: List<String>
+    ) {
+        val database = db ?: return
+        runCatching {
+            val winnerLabel = when (outcome.winner) {
+                PieceColor.WHITE -> whiteName
+                PieceColor.BLACK -> blackName
+                null -> null
+            }
+            database.matchHistoryDao().insertMatch(
+                MatchHistoryEntity(
+                    whiteBotId = whiteBotId,
+                    blackBotId = blackBotId,
+                    resultCode = outcome.pgnResult,
+                    resultDetail = outcome.detail,
+                    winnerBotId = winnerLabel,
+                    totalMoves = totalMoves,
+                    durationMs = durationMs,
+                    whiteAccuracy = whiteAccuracy,
+                    blackAccuracy = blackAccuracy,
+                    whiteAcpl = whiteAcpl,
+                    blackAcpl = blackAcpl,
+                    whiteBrilliants = 0,
+                    blackBrilliants = 0,
+                    whiteBlunders = 0,
+                    blackBlunders = 0,
+                    ecoCode = ecoCode,
+                    openingName = openingName,
+                    pgn = pgn,
+                    movesUciCsv = movesUci.joinToString(","),
+                    tournamentId = null,
+                    gameMode = gameMode,
+                    whiteDisplayName = whiteName,
+                    blackDisplayName = blackName
+                )
+            )
         }
     }
 
