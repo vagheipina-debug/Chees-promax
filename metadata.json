@@ -1,0 +1,6 @@
+{
+  "name": "Chess Bot Arena",
+  "description": "Offline native Android AI-vs-AI chess spectator and analytics platform with five distinct bots, Multi-PV analysis, Opening Explorer, evaluation graph, tactical arrows, and round-robin tournaments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

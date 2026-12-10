@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Chess Bot Arena</string>
+    <string name="nav_arena">Arena</string>
+    <string name="nav_history">History</string>
+    <string name="nav_tournament">Tournament</string>
+    <string name="nav_settings">Settings</string>
+    <string name="spectator_only_badge">SPECTATOR MODE</string>
+    <string name="action_start">Start</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_step">Step</string>
+    <string name="action_restart">Restart</string>
+    <string name="action_flip">Flip</string>
+    <string name="action_random">Random</string>
+    <string name="action_copy_pgn">Copy PGN</string>
+    <string name="action_copy_fen">Copy FEN</string>
+    <string name="action_return_live">Return to Live</string>
+    <string name="cd_sound_toggle">Toggle sound effects</string>
+    <string name="cd_fullscreen_toggle">Toggle fullscreen mode</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_board_flip">Flip board perspective</string>
+    <string name="cd_prev_move">Previous move</string>
+    <string name="cd_next_move">Next move</string>
+    <string name="cd_first_move">First move</string>
+    <string name="cd_last_move">Latest move</string>
+</resources>
