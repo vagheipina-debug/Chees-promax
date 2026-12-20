@@ -95,6 +95,11 @@ import com.example.viewmodel.ArenaTab
 import com.example.viewmodel.ArenaViewModel
 import com.example.viewmodel.MatchPlaybackStatus
 
+import com.example.ui.visualizer.ComicVisualizerHost
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,18 +109,27 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             ChessArenaTheme {
-                ChessArenaApp(
-                    onApplyFullscreen = { fullscreen ->
-                        val controller = WindowCompat.getInsetsController(window, window.decorView)
-                        controller.systemBarsBehavior =
-                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        if (fullscreen) {
-                            controller.hide(WindowInsetsCompat.Type.systemBars())
-                        } else {
-                            controller.show(WindowInsetsCompat.Type.systemBars())
-                        }
-                    }
-                )
+                var showFullArena by rememberSaveable { mutableStateOf(false) }
+
+                if (!showFullArena) {
+                    ComicVisualizerHost(
+                        onOpenFullArena = { showFullArena = true }
+                    )
+                } else {
+                    ChessArenaApp(
+                        onApplyFullscreen = { fullscreen ->
+                            val controller = WindowCompat.getInsetsController(window, window.decorView)
+                            controller.systemBarsBehavior =
+                                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            if (fullscreen) {
+                                controller.hide(WindowInsetsCompat.Type.systemBars())
+                            } else {
+                                controller.show(WindowInsetsCompat.Type.systemBars())
+                            }
+                        },
+                        onBackToVisualizer = { showFullArena = false }
+                    )
+                }
             }
         }
     }
@@ -125,6 +139,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ChessArenaApp(
     onApplyFullscreen: (Boolean) -> Unit,
+    onBackToVisualizer: () -> Unit = {},
     viewModel: ArenaViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -160,9 +175,13 @@ fun ChessArenaApp(
         }
     }
 
-    // System back button returns to Main Menu from any mode or secondary screen
-    BackHandler(enabled = state.selectedTab != ArenaTab.HOME) {
-        viewModel.selectTab(ArenaTab.HOME)
+    // System back button returns to Main Menu from modes, or back to the Visualizer from HOME
+    BackHandler {
+        if (state.selectedTab != ArenaTab.HOME) {
+            viewModel.selectTab(ArenaTab.HOME)
+        } else {
+            onBackToVisualizer()
+        }
     }
 
     fun copyToClipboard(label: String, text: String) {

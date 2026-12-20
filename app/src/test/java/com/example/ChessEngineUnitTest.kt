@@ -241,4 +241,19 @@ class ChessEngineUnitTest {
         assertEquals(GameOutcome.Ongoing, controller.state.value.outcome)
         assertEquals(0, controller.state.value.moveRecords.size)
     }
+
+    @Test
+    fun operaGameExecutesLegallyAndEndsInCheckmateWithCalloutsAndPuzzle() {
+        val data = com.example.ui.visualizer.ComicMatchLibrary.loadOperaGame()
+        assertEquals(33, data.plies.size)
+        assertEquals(GameOutcome.WhiteWinsCheckmate, data.finalOutcome)
+        assertTrue(data.plies.last().isCheckmate)
+        assertEquals("Rd8#", data.plies.last().san)
+
+        val calloutCount = data.plies.count { it.callout != null }
+        assertTrue("Expected at least 3 comic callout banners, got $calloutCount", calloutCount >= 3)
+
+        val puzzleCount = data.plies.count { it.puzzleBeforeMove != null }
+        assertTrue("Expected Mate-in-2 puzzle prompt before Queen sac", puzzleCount >= 1)
+    }
 }
