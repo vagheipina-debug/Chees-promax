@@ -125,7 +125,9 @@ object ChessboardVisionDetector {
                 boardThemeHint = themeHint,
                 positionFingerprint = fp,
                 statusMessage = "Board unchanged — reusing cached analysis",
-                isCacheHit = true
+                isCacheHit = true,
+                frameWidth = width,
+                frameHeight = height
             )
         }
 
@@ -228,7 +230,9 @@ object ChessboardVisionDetector {
             statusMessage = statusMsg,
             confidenceBreakdown = breakdown,
             validation = validation,
-            isCacheHit = false
+            isCacheHit = false,
+            frameWidth = width,
+            frameHeight = height
         )
     }
 

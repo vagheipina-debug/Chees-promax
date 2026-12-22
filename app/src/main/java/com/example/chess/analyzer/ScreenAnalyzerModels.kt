@@ -105,6 +105,8 @@ data class DetectedBoardResult(
     val confidenceBreakdown: BoardConfidenceBreakdown = BoardConfidenceBreakdown(),
     val validation: PositionValidationResult? = null,
     val isCacheHit: Boolean = false,
+    val frameWidth: Int = 0,
+    val frameHeight: Int = 0,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -210,6 +212,9 @@ data class AnalyzerUiState(
     val fairPlayDisableRecommendations: Boolean = false,
     val overlayPermissionGranted: Boolean = false,
     val overlayActive: Boolean = false,
+    val overlayArrowEnabled: Boolean = true,
+    val overlayShowBoardBox: Boolean = false,
+    val overlayOpacity: Float = 0.90f,
     val boardFlipped: Boolean = false,
     // Manual board correction state
     val manualEditMode: Boolean = false,
@@ -244,4 +249,50 @@ data class AnalyzerUiState(
     val bestMoveLine: PvLine? get() = candidateLines.firstOrNull()
     val effectiveArrows: List<BoardArrow>
         get() = if (showArrows && !fairPlayDisableRecommendations && stockfishSettings.engineEnabled) arrows else emptyList()
+}
+
+data class OverlayPayload(
+    val visible: Boolean = false,
+    val bestMoveSan: String = "--",
+    val evalText: String = "0.00",
+    val statusLine: String = "Ready",
+    val isCapturing: Boolean = false,
+    val isPaused: Boolean = false,
+    val fairPlayActive: Boolean = false,
+    val arrowEnabled: Boolean = true,
+    val showBoardBox: Boolean = false,
+    val arrowOpacity: Float = 0.90f,
+    val positionValid: Boolean = false,
+    val whiteOnBottom: Boolean = true,
+    val boardBounds: BoardBounds? = null,
+    val frameWidth: Int = 0,
+    val frameHeight: Int = 0,
+    val arrows: List<BoardArrow> = emptyList(),
+    val activeBackendLabel: String = "Engine"
+)
+
+enum class OverlayActionCommand {
+    TOGGLE_ARROW,
+    TOGGLE_BOX,
+    STOP_ALL
+}
+
+object OverlayBridge {
+    private val _payload = MutableStateFlow(OverlayPayload())
+    val payload: StateFlow<OverlayPayload> = _payload.asStateFlow()
+
+    private val _commandCounter = MutableStateFlow(0L to (null as OverlayActionCommand?))
+    val commandEvent: StateFlow<Pair<Long, OverlayActionCommand?>> = _commandCounter.asStateFlow()
+
+    fun updatePayload(transform: (OverlayPayload) -> OverlayPayload) {
+        _payload.value = transform(_payload.value)
+    }
+
+    fun emitCommand(cmd: OverlayActionCommand) {
+        _commandCounter.value = (_commandCounter.value.first + 1L) to cmd
+    }
+
+    fun reset() {
+        _payload.value = OverlayPayload()
+    }
 }

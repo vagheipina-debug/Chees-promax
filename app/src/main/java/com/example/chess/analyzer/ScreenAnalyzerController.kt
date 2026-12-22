@@ -48,6 +48,7 @@ class ScreenAnalyzerController(
     private var analysisJob: Job? = null
     private var reviewJob: Job? = null
     private var bridgeJob: Job? = null
+    private var overlayCmdJob: Job? = null
 
     private val _state = MutableStateFlow(
         AnalyzerUiState(
@@ -59,6 +60,7 @@ class ScreenAnalyzerController(
 
     init {
         observeCaptureBridge()
+        observeOverlayCommands()
         probeAndRestartEngine(autoAnalyzeAfter = true)
     }
 
@@ -259,6 +261,28 @@ class ScreenAnalyzerController(
                 ) {
                     applyDetectedFen(det.fen, autoAnalyze = true)
                 }
+
+                // Always keep the floating overlay panel & click-through arrows synced with latest capture state
+                syncOverlayWithLatest()
+            }
+        }
+    }
+
+    private fun observeOverlayCommands() {
+        overlayCmdJob?.cancel()
+        overlayCmdJob = scope.launch {
+            var lastSeenSeq = OverlayBridge.commandEvent.value.first
+            OverlayBridge.commandEvent.collect { (seq, cmd) ->
+                if (seq == lastSeenSeq || cmd == null) return@collect
+                lastSeenSeq = seq
+                when (cmd) {
+                    OverlayActionCommand.TOGGLE_ARROW -> toggleOverlayArrow()
+                    OverlayActionCommand.TOGGLE_BOX -> toggleOverlayBoardBox()
+                    OverlayActionCommand.STOP_ALL -> {
+                        _state.update { it.copy(overlayActive = false) }
+                        OverlayBridge.updatePayload { it.copy(visible = false, arrows = emptyList()) }
+                    }
+                }
             }
         }
     }
@@ -290,11 +314,31 @@ class ScreenAnalyzerController(
         }
         val nextActive = !_state.value.overlayActive
         _state.update { it.copy(overlayActive = nextActive) }
-        if (nextActive && !_state.value.fairPlayDisableRecommendations) {
+        if (nextActive) {
             syncOverlayWithLatest()
+            val s = _state.value
+            val best = if (s.fairPlayDisableRecommendations) "HIDDEN" else (s.bestMoveLine?.firstMoveSan ?: "--")
+            val eval = if (s.fairPlayDisableRecommendations) "GUARD" else MoveAnalyzer.formatEval(s.evalWhiteCp, s.mateInMovesWhite)
+            OverlayArrowService.showOrUpdate(context, best, eval)
         } else {
+            OverlayBridge.updatePayload { it.copy(visible = false, arrows = emptyList()) }
             OverlayArrowService.hide(context)
         }
+    }
+
+    fun toggleOverlayArrow() {
+        _state.update { it.copy(overlayArrowEnabled = !it.overlayArrowEnabled) }
+        syncOverlayWithLatest()
+    }
+
+    fun toggleOverlayBoardBox() {
+        _state.update { it.copy(overlayShowBoardBox = !it.overlayShowBoardBox) }
+        syncOverlayWithLatest()
+    }
+
+    fun setOverlayOpacity(opacity: Float) {
+        _state.update { it.copy(overlayOpacity = opacity.coerceIn(0.35f, 1.0f)) }
+        syncOverlayWithLatest()
     }
 
     fun setMode(mode: AnalyzerMode) {
@@ -344,7 +388,9 @@ class ScreenAnalyzerController(
             analysisJob?.cancel()
             analysisJob = null
             stockfishClient.stopAnalysis()
-            OverlayArrowService.hide(context)
+            OverlayBridge.updatePayload { it.copy(fairPlayActive = true, arrows = emptyList()) }
+        } else {
+            OverlayBridge.updatePayload { it.copy(fairPlayActive = false) }
         }
         _state.update {
             it.copy(
@@ -719,10 +765,46 @@ class ScreenAnalyzerController(
 
     private fun syncOverlayWithLatest() {
         val s = _state.value
-        if (!s.overlayActive || !s.overlayPermissionGranted || s.fairPlayDisableRecommendations) return
-        val best = s.bestMoveLine?.firstMoveSan ?: "--"
-        val eval = MoveAnalyzer.formatEval(s.evalWhiteCp, s.mateInMovesWhite)
-        OverlayArrowService.showOrUpdate(context, best, eval)
+        val snap = ScreenCaptureBridge.snapshot.value
+        val det = snap.lastDetection
+        val valid = det?.detected == true && (det.validation?.isValid == true)
+        val best = if (s.fairPlayDisableRecommendations) "HIDDEN" else (s.bestMoveLine?.firstMoveSan ?: "--")
+        val eval = if (s.fairPlayDisableRecommendations) "GUARD" else MoveAnalyzer.formatEval(s.evalWhiteCp, s.mateInMovesWhite)
+        val statusText = when {
+            s.fairPlayDisableRecommendations -> "Fair-Play Guard ON"
+            snap.status == CaptureServiceStatus.PAUSED -> "Paused"
+            snap.status != CaptureServiceStatus.CAPTURING -> "Start screen share for live arrow"
+            !valid -> det?.statusMessage ?: "Waiting for valid 8×8 board"
+            !s.stablePositionConfirmed -> "Confirming change (${s.pendingChangeFrames}/2)…"
+            else -> "${s.pieceCount} pcs • ${s.trackingStatus.label}"
+        }
+        val activeArrows = if (!s.fairPlayDisableRecommendations && s.overlayArrowEnabled && snap.status == CaptureServiceStatus.CAPTURING && valid && s.stablePositionConfirmed && s.stockfishSettings.engineEnabled) {
+            s.arrows
+        } else {
+            emptyList()
+        }
+
+        OverlayBridge.updatePayload {
+            it.copy(
+                visible = s.overlayActive && s.overlayPermissionGranted,
+                bestMoveSan = best,
+                evalText = eval,
+                statusLine = statusText,
+                isCapturing = snap.status == CaptureServiceStatus.CAPTURING,
+                isPaused = snap.status == CaptureServiceStatus.PAUSED,
+                fairPlayActive = s.fairPlayDisableRecommendations,
+                arrowEnabled = s.overlayArrowEnabled,
+                showBoardBox = s.overlayShowBoardBox,
+                arrowOpacity = s.overlayOpacity,
+                positionValid = valid,
+                whiteOnBottom = det?.whiteOnBottom ?: s.whiteOnBottom,
+                boardBounds = det?.bounds,
+                frameWidth = det?.frameWidth ?: 0,
+                frameHeight = det?.frameHeight ?: 0,
+                arrows = activeArrows,
+                activeBackendLabel = s.engineTelemetry.activeBackendName
+            )
+        }
     }
 
     // --- Practice Mode ---
@@ -890,7 +972,9 @@ class ScreenAnalyzerController(
         analysisJob?.cancel()
         reviewJob?.cancel()
         bridgeJob?.cancel()
+        overlayCmdJob?.cancel()
         stockfishClient.shutdown()
+        OverlayBridge.reset()
         OverlayArrowService.hide(context)
     }
 }

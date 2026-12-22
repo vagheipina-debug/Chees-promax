@@ -282,28 +282,36 @@ fun ScreenAnalyzerScreen(
 
         // 4. Mode-specific panel
         when (state.mode) {
-            AnalyzerMode.LIVE_RECOGNITION -> LiveCaptureControlCard(
-                state = state,
-                onStartCapture = ::requestScreenCaptureStart,
-                onPauseCapture = { ScreenCaptureService.sendAction(context, ScreenCaptureService.ACTION_PAUSE) },
-                onResumeCapture = { ScreenCaptureService.sendAction(context, ScreenCaptureService.ACTION_RESUME) },
-                onResyncCapture = { controller.resyncLiveTracking() },
-                onStopCapture = { ScreenCaptureService.sendAction(context, ScreenCaptureService.ACTION_STOP) },
-                onPickPhoto = {
-                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onToggleOverlay = {
-                    if (!state.overlayPermissionGranted) {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    } else {
-                        controller.toggleOverlayDisplay()
+            AnalyzerMode.LIVE_RECOGNITION -> {
+                LiveCaptureControlCard(
+                    state = state,
+                    onStartCapture = ::requestScreenCaptureStart,
+                    onPauseCapture = { ScreenCaptureService.sendAction(context, ScreenCaptureService.ACTION_PAUSE) },
+                    onResumeCapture = { ScreenCaptureService.sendAction(context, ScreenCaptureService.ACTION_RESUME) },
+                    onResyncCapture = { controller.resyncLiveTracking() },
+                    onStopCapture = { ScreenCaptureService.sendAction(context, ScreenCaptureService.ACTION_STOP) },
+                    onPickPhoto = {
+                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
-                }
-            )
+                )
+                OverlayControllerCard(
+                    state = state,
+                    onToggleOverlay = {
+                        if (!state.overlayPermissionGranted) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                        } else {
+                            controller.toggleOverlayDisplay()
+                        }
+                    },
+                    onToggleArrow = controller::toggleOverlayArrow,
+                    onToggleBoardBox = controller::toggleOverlayBoardBox,
+                    onOpacityChange = controller::setOverlayOpacity
+                )
+            }
 
             AnalyzerMode.POSITION_ANALYSIS -> PositionImportCard(
                 fenInput = state.fenInput,
@@ -458,8 +466,7 @@ private fun LiveCaptureControlCard(
     onResumeCapture: () -> Unit,
     onResyncCapture: () -> Unit,
     onStopCapture: () -> Unit,
-    onPickPhoto: () -> Unit,
-    onToggleOverlay: () -> Unit
+    onPickPhoto: () -> Unit
 ) {
     val statusColor = when (state.captureStatus) {
         CaptureServiceStatus.CAPTURING -> ArenaColors.ElectricGreen
@@ -573,31 +580,179 @@ private fun LiveCaptureControlCard(
             }
         }
 
-        // Photo Picker screenshot scan + optional floating overlay
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = onPickPhoto,
-                modifier = Modifier.weight(1f).height(48.dp).testTag("capture_pick_photo_btn")
-            ) {
-                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = ArenaColors.GoldAccent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Scan Image", color = ArenaColors.TextPrimary, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onToggleOverlay,
-                modifier = Modifier.weight(1f).height(48.dp).testTag("capture_overlay_btn")
-            ) {
+        // Photo Picker screenshot scan
+        OutlinedButton(
+            onClick = onPickPhoto,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("capture_pick_photo_btn")
+        ) {
+            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = ArenaColors.GoldAccent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Scan Board Screenshot", color = ArenaColors.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun OverlayControllerCard(
+    state: AnalyzerUiState,
+    onToggleOverlay: () -> Unit,
+    onToggleArrow: () -> Unit,
+    onToggleBoardBox: () -> Unit,
+    onOpacityChange: (Float) -> Unit
+) {
+    val badgeColor = when {
+        !state.overlayPermissionGranted -> ArenaColors.GoldAccent
+        state.overlayActive -> ArenaColors.ElectricGreen
+        else -> ArenaColors.TextSecondary
+    }
+    val badgeText = when {
+        !state.overlayPermissionGranted -> "PERMISSION"
+        state.overlayActive -> "ACTIVE"
+        else -> "READY"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(ArenaColors.SurfaceDark)
+            .border(
+                1.dp,
+                if (state.overlayActive) ArenaColors.ElectricGreen.copy(alpha = 0.55f) else ArenaColors.BorderHairline,
+                RoundedCornerShape(14.dp)
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = when {
-                        !state.overlayPermissionGranted -> "Allow Overlay"
-                        state.overlayActive -> "Hide Overlay"
-                        else -> "Show Overlay"
-                    },
-                    color = if (state.overlayActive) ArenaColors.ElectricGreen else ArenaColors.TextSecondary,
-                    maxLines = 1
+                    text = "Floating Controller Panel",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArenaColors.TextPrimary
+                )
+                Text(
+                    text = "Draggable controls + click-through best-move arrow over other apps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ArenaColors.TextSecondary
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(badgeColor.copy(alpha = 0.16f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(badgeText, style = MaterialTheme.typography.labelSmall, color = badgeColor)
+            }
         }
+
+        Button(
+            onClick = onToggleOverlay,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = when {
+                    !state.overlayPermissionGranted -> ArenaColors.GoldAccent
+                    state.overlayActive -> ArenaColors.DangerRed
+                    else -> ArenaColors.ElectricGreen
+                },
+                contentColor = if (state.overlayActive) Color.White else Color(0xFF071510)
+            ),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("capture_overlay_btn")
+        ) {
+            Text(
+                text = when {
+                    !state.overlayPermissionGranted -> "Allow Display Over Other Apps"
+                    state.overlayActive -> "Stop Floating Controller"
+                    else -> "Launch Floating Controller"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Best-Move Arrow Overlay", style = MaterialTheme.typography.bodyMedium, color = ArenaColors.TextPrimary)
+                Text(
+                    text = if (state.fairPlayDisableRecommendations) {
+                        "Hidden automatically while Fair-Play Guard is ON."
+                    } else {
+                        "Draws directly from detected square to target square."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ArenaColors.TextSecondary
+                )
+            }
+            Switch(
+                checked = state.overlayArrowEnabled,
+                onCheckedChange = { onToggleArrow() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF071510),
+                    checkedTrackColor = ArenaColors.ElectricGreen
+                ),
+                modifier = Modifier.testTag("overlay_arrow_switch")
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Board Calibration Outline", style = MaterialTheme.typography.bodyMedium, color = ArenaColors.TextPrimary)
+                Text(
+                    text = "Shows a faint dashed box around the detected 8×8 grid.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ArenaColors.TextSecondary
+                )
+            }
+            Switch(
+                checked = state.overlayShowBoardBox,
+                onCheckedChange = { onToggleBoardBox() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF071510),
+                    checkedTrackColor = Color(0xFF38BDF8)
+                ),
+                modifier = Modifier.testTag("overlay_box_switch")
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Arrow Opacity", style = MaterialTheme.typography.labelLarge, color = ArenaColors.TextSecondary)
+                Text(
+                    text = "${(state.overlayOpacity * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily),
+                    color = ArenaColors.ElectricGreen
+                )
+            }
+            Slider(
+                value = state.overlayOpacity,
+                onValueChange = onOpacityChange,
+                valueRange = 0.35f..1.0f,
+                colors = SliderDefaults.colors(
+                    thumbColor = ArenaColors.ElectricGreen,
+                    activeTrackColor = ArenaColors.ElectricGreen,
+                    inactiveTrackColor = ArenaColors.BorderHairline
+                ),
+                modifier = Modifier.testTag("overlay_opacity_slider")
+            )
+        }
+
+        Text(
+            text = "Tip: Drag the panel header to reposition or tap — to collapse it into a pill. Choose \"Entire screen\" when sharing on Android 14+ for continuous updates. Keep Fair-Play Guard ON during online rated games.",
+            style = MaterialTheme.typography.bodySmall,
+            color = ArenaColors.TextSecondary
+        )
     }
 }
 
