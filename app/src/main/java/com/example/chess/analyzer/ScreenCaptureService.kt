@@ -44,7 +44,41 @@ class ScreenCaptureService : Service() {
     private var lastProcessedMs = 0L
     private var lastFingerprint: Long? = null
     private var frameCount = 0L
-    private val stabilityTracker = BoardStabilityTracker(requiredStableFrames = 2)
+    private var lastRawDetection: DetectedBoardResult? = null
+    private val stabilityTracker = BoardStabilityTracker(requiredStableFrames = 2, confirmationTimeoutMs = 3_500L)
+
+    private val timeoutCheckRunnable = object : Runnable {
+        override fun run() {
+            if (!isPaused && mediaProjection != null) {
+                val now = System.currentTimeMillis()
+                val timedOut = stabilityTracker.checkTimeout(now)
+                if (timedOut != null) {
+                    ScreenCaptureBridge.update { cur ->
+                        cur.copy(
+                            isStable = true,
+                            pendingChangeFrames = 0,
+                            trackingStatus = TrackingStatus.RESYNC_REQUIRED,
+                            errorMessage = "Frame stream paused — switch back to shared app or tap Resync.",
+                            lastUpdatedMs = now
+                        )
+                    }
+                } else if (lastProcessedMs > 0L && (now - lastProcessedMs) > 6_000L && lastRawDetection != null) {
+                    // Single-app sharing freezes VirtualDisplay while user views Chess Arena
+                    ScreenCaptureBridge.update { cur ->
+                        if (cur.trackingStatus == TrackingStatus.WAITING_STABLE) {
+                            cur.copy(
+                                isStable = true,
+                                pendingChangeFrames = 0,
+                                trackingStatus = TrackingStatus.RESYNC_REQUIRED,
+                                errorMessage = "Shared app paused in background — return to it to update."
+                            )
+                        } else cur
+                    }
+                }
+            }
+            workerHandler?.postDelayed(this, 1_200L)
+        }
+    }
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -104,19 +138,45 @@ class ScreenCaptureService : Service() {
             ACTION_RESYNC -> {
                 lastFingerprint = null
                 stabilityTracker.reset()
-                ScreenCaptureBridge.update {
-                    it.copy(
-                        isStable = false,
-                        pendingChangeFrames = 0,
-                        errorMessage = null
-                    )
+                val cached = lastRawDetection
+                if (cached != null && cached.detected) {
+                    ScreenCaptureBridge.update {
+                        it.copy(
+                            lastDetection = cached,
+                            isStable = true,
+                            pendingChangeFrames = 0,
+                            trackingStatus = TrackingStatus.CONFIRMED,
+                            errorMessage = if (cached.validation?.isValid == false) {
+                                cached.statusMessage
+                            } else {
+                                "Resynced from latest frame — open shared app to stream new moves."
+                            },
+                            lastUpdatedMs = System.currentTimeMillis()
+                        )
+                    }
+                } else {
+                    ScreenCaptureBridge.update {
+                        it.copy(
+                            isStable = true,
+                            pendingChangeFrames = 0,
+                            trackingStatus = TrackingStatus.RESYNC_REQUIRED,
+                            errorMessage = "Waiting for next frame from shared app…",
+                            lastUpdatedMs = System.currentTimeMillis()
+                        )
+                    }
                 }
             }
 
             ACTION_STOP -> {
                 cleanupResources()
                 ScreenCaptureBridge.update {
-                    it.copy(status = CaptureServiceStatus.IDLE, errorMessage = null, isStable = true, pendingChangeFrames = 0)
+                    it.copy(
+                        status = CaptureServiceStatus.IDLE,
+                        trackingStatus = TrackingStatus.IDLE,
+                        errorMessage = null,
+                        isStable = true,
+                        pendingChangeFrames = 0
+                    )
                 }
                 stopSelf()
             }
@@ -175,6 +235,7 @@ class ScreenCaptureService : Service() {
         cleanupResources()
         isPaused = false
         lastFingerprint = null
+        lastRawDetection = null
         stabilityTracker.reset()
         frameCount = 0L
 
@@ -232,10 +293,12 @@ class ScreenCaptureService : Service() {
         ScreenCaptureBridge.update {
             it.copy(
                 status = CaptureServiceStatus.CAPTURING,
+                trackingStatus = TrackingStatus.ACTIVE,
                 errorMessage = null,
                 lastUpdatedMs = System.currentTimeMillis()
             )
         }
+        workerHandler?.postDelayed(timeoutCheckRunnable, 1_200L)
     }
 
     private fun processIncomingFrame(reader: ImageReader) {
@@ -278,13 +341,18 @@ class ScreenCaptureService : Service() {
             if (!cropped.isRecycled) cropped.recycle()
 
             frameCount++
+            if (detection.detected) {
+                lastRawDetection = detection
+            }
             val decision = if (detection.detected) {
-                stabilityTracker.observe(detection.positionFingerprint)
+                stabilityTracker.observe(detection.positionFingerprint, now)
             } else {
                 BoardStabilityTracker.StabilityDecision(
                     shouldCommit = false,
                     isStable = false,
                     pendingFrames = 0,
+                    timedOut = false,
+                    trackingStatus = TrackingStatus.RESYNC_REQUIRED,
                     confirmedFingerprint = lastFingerprint
                 )
             }
@@ -304,6 +372,8 @@ class ScreenCaptureService : Service() {
                     lastDetection = effectiveDetection,
                     isStable = decision.isStable,
                     pendingChangeFrames = decision.pendingFrames,
+                    trackingStatus = decision.trackingStatus,
+                    errorMessage = if (decision.timedOut) "Position confirmed after timeout." else null,
                     lastUpdatedMs = now
                 )
             }
@@ -317,6 +387,10 @@ class ScreenCaptureService : Service() {
     private fun rawPaddingOrNeedsCrop(rawW: Int, imgW: Int): Boolean = rawW != imgW
 
     private fun cleanupResources() {
+        try {
+            workerHandler?.removeCallbacks(timeoutCheckRunnable)
+        } catch (_: Throwable) {
+        }
         try {
             virtualDisplay?.release()
         } catch (_: Throwable) {

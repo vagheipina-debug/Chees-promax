@@ -221,6 +221,8 @@ class ScreenAnalyzerController(
             ScreenCaptureBridge.snapshot.collect { snap ->
                 val det = snap.lastDetection
                 val prevFen = _state.value.fenInput
+                val validation = det?.validation
+                val breakdown = det?.confidenceBreakdown
                 _state.update { cur ->
                     val uncertain = det?.squareConfidences
                         ?.filter { it.confidence < 0.62f && it.pieceCode != PieceCode.EMPTY }
@@ -230,20 +232,30 @@ class ScreenAnalyzerController(
 
                     cur.copy(
                         captureStatus = snap.status,
+                        trackingStatus = snap.trackingStatus,
                         capturedFrames = snap.frameCount,
                         detectionStatus = snap.errorMessage ?: det?.statusMessage ?: cur.detectionStatus,
-                        detectionConfidence = det?.overallConfidence ?: cur.detectionConfidence,
+                        detectionConfidence = if (det != null && !det.isCacheHit) det.overallConfidence else cur.detectionConfidence,
+                        boundaryConfidence = if (det != null && !det.isCacheHit) (breakdown?.boundaryConfidence ?: 0f) else cur.boundaryConfidence,
+                        squareConfidence = if (det != null && !det.isCacheHit) (breakdown?.squareConfidence ?: 0f) else cur.squareConfidence,
+                        pieceConfidence = if (det != null && !det.isCacheHit) (breakdown?.pieceConfidence ?: 0f) else cur.pieceConfidence,
+                        emptySquareCount = validation?.emptySquares ?: cur.emptySquareCount,
+                        pieceCount = validation?.totalPieces ?: cur.pieceCount,
+                        positionValid = validation?.isValid ?: cur.positionValid,
+                        validationIssues = validation?.issues ?: if (det != null && !det.isCacheHit) emptyList() else cur.validationIssues,
                         boardThemeHint = det?.boardThemeHint ?: cur.boardThemeHint,
                         whiteOnBottom = det?.whiteOnBottom ?: cur.whiteOnBottom,
                         stablePositionConfirmed = snap.isStable,
                         pendingChangeFrames = snap.pendingChangeFrames,
-                        uncertainSquares = if (det != null && det.fen.isNotBlank()) uncertain else cur.uncertainSquares
+                        uncertainSquares = if (det != null && !det.isCacheHit) uncertain else cur.uncertainSquares
                     )
                 }
 
-                // Auto-load newly detected FEN only when stability is confirmed during Live Screen mode
+                // Auto-load newly detected FEN ONLY when stability is confirmed AND position is strictly valid!
                 if (_state.value.mode == AnalyzerMode.LIVE_RECOGNITION &&
-                    snap.isStable && det != null && det.detected && det.fen.isNotBlank() && det.fen != prevFen
+                    snap.isStable && det != null && det.detected &&
+                    !det.isCacheHit && det.validation?.isValid == true &&
+                    det.fen.isNotBlank() && det.fen != prevFen
                 ) {
                     applyDetectedFen(det.fen, autoAnalyze = true)
                 }
@@ -328,19 +340,45 @@ class ScreenAnalyzerController(
     }
 
     fun toggleFairPlayGuard(enabled: Boolean) {
+        if (enabled) {
+            analysisJob?.cancel()
+            analysisJob = null
+            stockfishClient.stopAnalysis()
+            OverlayArrowService.hide(context)
+        }
         _state.update {
             it.copy(
                 fairPlayDisableRecommendations = enabled,
+                isAnalyzing = if (enabled) false else it.isAnalyzing,
+                arrows = if (enabled) emptyList() else it.arrows,
+                candidateLines = if (enabled) emptyList() else it.candidateLines,
+                evalWhiteCp = if (enabled) 0 else it.evalWhiteCp,
+                mateInMovesWhite = if (enabled) null else it.mateInMovesWhite,
+                engineStatus = if (enabled) "Paused — Fair-Play Guard Active" else it.engineStatus,
+                engineTelemetry = if (enabled) {
+                    it.engineTelemetry.copy(
+                        status = EngineRuntimeStatus.STOPPED,
+                        bestMoveUci = null,
+                        bestMoveSan = null,
+                        evalWhiteCp = 0,
+                        mateInMovesWhite = null,
+                        depthReached = 0,
+                        selDepth = 0,
+                        nodesSearched = 0L,
+                        nps = 0L,
+                        hashFullPermille = 0,
+                        candidateLines = emptyList(),
+                        statusDetail = "Live recommendations hidden while Fair-Play Guard is active."
+                    )
+                } else it.engineTelemetry,
                 snackbarMessage = if (enabled) {
-                    "Fair-play guard ON: move recommendations & arrows disabled."
+                    "Fair-play guard ON: all live recommendations, arrows & eval hidden."
                 } else {
-                    "Fair-play guard OFF: practice analysis arrows restored."
+                    "Fair-play guard OFF: permitted analysis & practice restored."
                 }
             )
         }
-        if (enabled) {
-            OverlayArrowService.hide(context)
-        } else {
+        if (!enabled) {
             analyzeCurrentPosition()
         }
     }
@@ -378,19 +416,33 @@ class ScreenAnalyzerController(
                 .filter { it.confidence < 0.62f && it.pieceCode != PieceCode.EMPTY }
                 .map { it.square }
                 .toSet()
+            val v = result.validation
+            val bd = result.confidenceBreakdown
 
             _state.update {
                 it.copy(
                     detectionStatus = result.statusMessage,
                     detectionConfidence = result.overallConfidence,
+                    boundaryConfidence = bd.boundaryConfidence,
+                    squareConfidence = bd.squareConfidence,
+                    pieceConfidence = bd.pieceConfidence,
+                    emptySquareCount = v?.emptySquares ?: 0,
+                    pieceCount = v?.totalPieces ?: 0,
+                    positionValid = v?.isValid ?: false,
+                    validationIssues = v?.issues ?: emptyList(),
                     boardThemeHint = result.boardThemeHint,
                     whiteOnBottom = result.whiteOnBottom,
                     boardFlipped = !result.whiteOnBottom,
-                    uncertainSquares = uncertain
+                    uncertainSquares = uncertain,
+                    trackingStatus = if (v?.isValid == true) TrackingStatus.CONFIRMED else TrackingStatus.RESYNC_REQUIRED
                 )
             }
-            applyDetectedFen(result.fen, autoAnalyze = true)
-            showMessage("Detected board (${(result.overallConfidence * 100).toInt()}% confidence). Tap Edit to fine-tune.")
+            if (v?.isValid == true && result.fen.isNotBlank()) {
+                applyDetectedFen(result.fen, autoAnalyze = true)
+                showMessage("Valid board detected (${(result.overallConfidence * 100).toInt()}% confidence).")
+            } else {
+                showMessage("Position rejected as uncertain/invalid — tap Edit to correct squares.")
+            }
         }
     }
 

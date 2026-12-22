@@ -213,7 +213,8 @@ fun ScreenAnalyzerScreen(
         // 2. Fair-Play Guard banner (disable recommendations during rated / competitive play)
         FairPlayGuardCard(
             enabled = state.fairPlayDisableRecommendations,
-            onToggle = controller::toggleFairPlayGuard
+            onToggle = controller::toggleFairPlayGuard,
+            onJumpMode = controller::setMode
         )
 
         // 3. Interactive Analysis Board + Quick Actions Row
@@ -362,9 +363,10 @@ fun ScreenAnalyzerScreen(
 @Composable
 private fun FairPlayGuardCard(
     enabled: Boolean,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    onJumpMode: (AnalyzerMode) -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
@@ -374,43 +376,77 @@ private fun FairPlayGuardCard(
                 if (enabled) ArenaColors.GoldAccent else ArenaColors.BorderHairline,
                 RoundedCornerShape(12.dp)
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.Filled.Shield,
-                contentDescription = "Fair-play guard",
-                tint = if (enabled) ArenaColors.GoldAccent else ArenaColors.ElectricGreen,
-                modifier = Modifier.size(20.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shield,
+                    contentDescription = "Fair-play guard",
+                    tint = if (enabled) ArenaColors.GoldAccent else ArenaColors.ElectricGreen,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column {
+                    Text(
+                        text = if (enabled) "Fair-Play Guard ACTIVE" else "Rated / Competitive Play Guard",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (enabled) ArenaColors.GoldAccent else ArenaColors.TextPrimary
+                    )
+                    Text(
+                        text = if (enabled) {
+                            "Live eval, arrows & best moves are paused. Use Practice, Game Review, or offline Positions."
+                        } else {
+                            "Permitted offline practice & analysis mode enabled."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ArenaColors.TextSecondary
+                    )
+                }
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF0A0F14),
+                    checkedTrackColor = ArenaColors.GoldAccent
+                ),
+                modifier = Modifier.testTag("analyzer_fair_play_switch")
             )
-            Column {
-                Text(
-                    text = "Rated / Competitive Play Guard",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ArenaColors.TextPrimary
-                )
-                Text(
-                    text = if (enabled) "Move suggestions disabled for fair play" else "Practice & offline analysis enabled",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ArenaColors.TextSecondary
-                )
+        }
+
+        if (enabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    AnalyzerMode.PRACTICE to "Puzzles",
+                    AnalyzerMode.GAME_REVIEW to "Review PGN",
+                    AnalyzerMode.POSITION_ANALYSIS to "Custom FEN"
+                ).forEach { (mode, label) ->
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ArenaColors.SurfaceDark)
+                            .border(1.dp, ArenaColors.GoldAccent.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .clickable { onJumpMode(mode) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = ArenaColors.GoldAccent)
+                    }
+                }
             }
         }
-        Switch(
-            checked = enabled,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF0A0F14),
-                checkedTrackColor = ArenaColors.GoldAccent
-            ),
-            modifier = Modifier.testTag("analyzer_fair_play_switch")
-        )
     }
 }
 
@@ -866,11 +902,79 @@ private fun AnalysisDashboardCard(
             )
         }
 
-        // Core Metrics Grid (2x2 clean cards)
+        // Section A: BOARD DETECTION
+        Text("BOARD DETECTION", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        val validityColor = if (state.positionValid) ArenaColors.ElectricGreen else ArenaColors.DangerRed
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DashboardStatTile(
+                label = "STATUS / VALIDITY",
+                value = if (state.positionValid) "Valid" else "Invalid",
+                accent = validityColor,
+                modifier = Modifier.weight(1f)
+            )
+            DashboardStatTile(
+                label = "CONFIDENCE",
+                value = if (state.detectionConfidence > 0f) "${(state.detectionConfidence * 100).toInt()}%" else "Manual",
+                accent = if (state.positionValid) ArenaColors.TextPrimary else ArenaColors.DangerRed,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DashboardStatTile(
+                label = "PIECES / EMPTY",
+                value = "${state.pieceCount} / ${state.emptySquareCount}",
+                accent = ArenaColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            DashboardStatTile(
+                label = "BOUND / SQ / PC",
+                value = if (state.boundaryConfidence > 0f) {
+                    "${(state.boundaryConfidence * 100).toInt()}/${(state.squareConfidence * 100).toInt()}/${(state.pieceConfidence * 100).toInt()}%"
+                } else "—",
+                accent = ArenaColors.GoldAccent,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Text(
+            text = state.detectionStatus,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (state.positionValid) ArenaColors.TextSecondary else ArenaColors.DangerRed
+        )
+
+        // Section B: TRACKING
+        Text("TRACKING", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        val trackColor = when (state.trackingStatus) {
+            com.example.chess.analyzer.TrackingStatus.CONFIRMED -> ArenaColors.ElectricGreen
+            com.example.chess.analyzer.TrackingStatus.WAITING_STABLE -> ArenaColors.GoldAccent
+            com.example.chess.analyzer.TrackingStatus.RESYNC_REQUIRED -> ArenaColors.DangerRed
+            else -> ArenaColors.TextSecondary
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(trackColor.copy(alpha = 0.12f))
+                .border(1.dp, trackColor.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(state.trackingStatus.label, style = MaterialTheme.typography.labelLarge, color = trackColor)
+            Text(
+                text = if (state.pendingChangeFrames > 0) "Frame ${state.pendingChangeFrames}/2" else "Frames: ${state.capturedFrames}",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                color = ArenaColors.TextSecondary
+            )
+        }
+
+        // Section C: CHESS ENGINE
+        Text("CHESS ENGINE", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        val fpOn = state.fairPlayDisableRecommendations
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DashboardStatTile(
                 label = "EVALUATION",
-                value = if (state.fairPlayDisableRecommendations) "—" else evalFormatted,
+                value = if (fpOn) "—" else evalFormatted,
                 accent = ArenaColors.ElectricGreen,
                 modifier = Modifier.weight(1f)
             )
@@ -884,26 +988,19 @@ private fun AnalysisDashboardCard(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DashboardStatTile(
                 label = "TURN / DEPTH",
-                value = "${if (state.position.sideToMove == PieceColor.WHITE) "White" else "Black"} • D${state.customDepth}",
+                value = if (fpOn) "Paused" else "${if (state.position.sideToMove == PieceColor.WHITE) "White" else "Black"} • D${state.engineTelemetry.depthReached}",
                 accent = ArenaColors.TacticalCyan,
                 modifier = Modifier.weight(1f)
             )
             DashboardStatTile(
-                label = "DETECTION",
-                value = if (state.detectionConfidence > 0f) "${(state.detectionConfidence * 100).toInt()}%" else "Manual",
+                label = "NPS / NNUE",
+                value = if (fpOn) "—" else "${state.engineTelemetry.nps / 1000}k • ${if (state.engineTelemetry.isStockfishActive) "SF" else "KT"}",
                 accent = ArenaColors.TextPrimary,
                 modifier = Modifier.weight(1f)
             )
         }
-
-        // Status details
         Text(
-            text = "Detection: ${state.detectionStatus}",
-            style = MaterialTheme.typography.bodySmall,
-            color = ArenaColors.TextSecondary
-        )
-        Text(
-            text = "Engine: ${state.engineStatus}",
+            text = "${state.engineTelemetry.activeBackendName}: ${state.engineStatus}",
             style = MaterialTheme.typography.bodySmall,
             color = ArenaColors.TextSecondary
         )

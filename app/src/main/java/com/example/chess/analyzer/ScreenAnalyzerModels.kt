@@ -34,6 +34,14 @@ enum class CaptureServiceStatus(val label: String) {
     ERROR("ERROR")
 }
 
+enum class TrackingStatus(val label: String) {
+    IDLE("Tracking Idle"),
+    ACTIVE("Tracking Active"),
+    WAITING_STABLE("Waiting for Stable Frame"),
+    CONFIRMED("Position Confirmed"),
+    RESYNC_REQUIRED("Resync Required")
+}
+
 enum class EngineDepthPreset(
     val label: String,
     val maxDepth: Int,
@@ -58,9 +66,30 @@ data class BoardBounds(
     val right: Int,
     val bottom: Int
 ) {
-    val width: Int get() = (right - left).coerceAtLeast(0)
-    val height: Int get() = (bottom - top).coerceAtLeast(0)
+    val width: Int get() = (right - left + 1).coerceAtLeast(0)
+    val height: Int get() = (bottom - top + 1).coerceAtLeast(0)
 }
+
+data class PositionValidationResult(
+    val isValid: Boolean,
+    val whiteKings: Int,
+    val blackKings: Int,
+    val whitePieces: Int,
+    val blackPieces: Int,
+    val emptySquares: Int,
+    val issues: List<String> = emptyList()
+) {
+    val totalPieces: Int get() = whitePieces + blackPieces
+    val summary: String
+        get() = if (isValid) "Valid ($totalPieces pieces)" else issues.firstOrNull() ?: "Invalid position"
+}
+
+data class BoardConfidenceBreakdown(
+    val boundaryConfidence: Float = 0f,
+    val squareConfidence: Float = 0f,
+    val pieceConfidence: Float = 0f,
+    val positionValid: Boolean = false
+)
 
 data class DetectedBoardResult(
     val detected: Boolean,
@@ -73,6 +102,9 @@ data class DetectedBoardResult(
     val boardThemeHint: String,
     val positionFingerprint: Long,
     val statusMessage: String,
+    val confidenceBreakdown: BoardConfidenceBreakdown = BoardConfidenceBreakdown(),
+    val validation: PositionValidationResult? = null,
+    val isCacheHit: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -82,6 +114,7 @@ data class ScreenCaptureSnapshot(
     val lastDetection: DetectedBoardResult? = null,
     val isStable: Boolean = true,
     val pendingChangeFrames: Int = 0,
+    val trackingStatus: TrackingStatus = TrackingStatus.IDLE,
     val errorMessage: String? = null,
     val lastUpdatedMs: Long = 0L
 )
@@ -145,9 +178,17 @@ data class PgnReviewPly(
 data class AnalyzerUiState(
     val mode: AnalyzerMode = AnalyzerMode.LIVE_RECOGNITION,
     val captureStatus: CaptureServiceStatus = CaptureServiceStatus.IDLE,
+    val trackingStatus: TrackingStatus = TrackingStatus.IDLE,
     val capturedFrames: Long = 0L,
     val detectionStatus: String = "Ready — share screen or pick a board photo",
     val detectionConfidence: Float = 0f,
+    val boundaryConfidence: Float = 0f,
+    val squareConfidence: Float = 0f,
+    val pieceConfidence: Float = 0f,
+    val emptySquareCount: Int = 32,
+    val pieceCount: Int = 32,
+    val positionValid: Boolean = true,
+    val validationIssues: List<String> = emptyList(),
     val boardThemeHint: String = "Not scanned",
     val whiteOnBottom: Boolean = true,
     val stablePositionConfirmed: Boolean = true,
@@ -159,7 +200,7 @@ data class AnalyzerUiState(
     val depthPreset: EngineDepthPreset = EngineDepthPreset.BALANCED,
     val customDepth: Int = 3,
     val isAnalyzing: Boolean = false,
-    val engineStatus: String = "Offline Chess Arena Engine Ready",
+    val engineStatus: String = "Initializing engine…",
     val evalWhiteCp: Int = 0,
     val mateInMovesWhite: Int? = null,
     val candidateLines: List<PvLine> = emptyList(),

@@ -158,12 +158,13 @@ fun StockfishEnginePanel(
             )
         }
 
-        // Live telemetry mini-row (NPS, Nodes, Depth/SelDepth, Hashfull)
+        // Live telemetry mini-row (masked while Fair-Play Guard is active)
+        val fpOn = state.fairPlayDisableRecommendations
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MiniTelemetryCell("DEPTH", "D${tel.depthReached}/${tel.selDepth}", ArenaColors.ElectricGreen, Modifier.weight(1f))
-            MiniTelemetryCell("NPS", formatCompactCount(tel.nps), ArenaColors.TacticalCyan, Modifier.weight(1f))
-            MiniTelemetryCell("NODES", formatCompactCount(tel.nodesSearched), ArenaColors.TextPrimary, Modifier.weight(1f))
-            MiniTelemetryCell("HASH", "${tel.hashFullPermille / 10}%", ArenaColors.GoldAccent, Modifier.weight(1f))
+            MiniTelemetryCell("DEPTH", if (fpOn) "—" else "D${tel.depthReached}/${tel.selDepth}", ArenaColors.ElectricGreen, Modifier.weight(1f))
+            MiniTelemetryCell("NPS", if (fpOn) "—" else formatCompactCount(tel.nps), ArenaColors.TacticalCyan, Modifier.weight(1f))
+            MiniTelemetryCell("NODES", if (fpOn) "—" else formatCompactCount(tel.nodesSearched), ArenaColors.TextPrimary, Modifier.weight(1f))
+            MiniTelemetryCell("HASH", if (fpOn) "—" else "${tel.hashFullPermille / 10}%", ArenaColors.GoldAccent, Modifier.weight(1f))
         }
 
         // Backend Mode selector
