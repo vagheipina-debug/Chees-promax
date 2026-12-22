@@ -219,6 +219,40 @@ class ScreenAnalyzerUnitTest {
     }
 
     @Test
+    fun testG_floatingPanelMaskOverRank8StillDetectsBoardAndIgnoresPanelText() {
+        val fen = "r1bqkbnr/pppp1ppp/2n5/4p1N1/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 3 3"
+        val (pixels, w, h) = renderMobileBoardFrame(
+            fen = fen,
+            lightRgb = 0xFFF0D9B5.toInt(),
+            darkRgb = 0xFFB58863.toInt(),
+            whiteOnBottom = true,
+            highlightedSquares = setOf((5 shl 3) or 6, (4 shl 3) or 6)
+        )
+
+        // Simulate our dark floating controller panel overlapping rank 8 (a8..f8) with bright button text
+        val mask = com.example.chess.analyzer.BoardBounds(left = 8, top = 70, right = 268, bottom = 152)
+        for (y in mask.top..mask.bottom) {
+            for (x in mask.left..mask.right) {
+                pixels[y * w + x] = 0xFF0E1624.toInt()
+            }
+        }
+        // Bright text/buttons inside the floating panel
+        for (bx in listOf(30, 80, 130, 180, 230)) {
+            for (y in 115..140) {
+                for (x in bx..(bx + 24)) pixels[y * w + x] = 0xFFF5F5F5.toInt()
+            }
+        }
+
+        val res = ChessboardVisionDetector.analyzePixels(pixels, w, h, maskedRect = mask)
+        assertTrue("Board must STILL be detected when floating panel masks part of rank 8: ${res.statusMessage}", res.detected)
+        assertTrue("Boundary confidence should remain strong", res.confidenceBreakdown.boundaryConfidence >= 0.6f)
+        // Masked rank 8 squares (a8..f8 = 56..61) must NOT hallucinate white kings/pieces
+        for (sq in 56..61) {
+            assertEquals("Masked square $sq must stay EMPTY, got ${PieceCode.toFenChar(res.boardArray[sq])}", PieceCode.EMPTY, res.boardArray[sq])
+        }
+    }
+
+    @Test
     fun validationRejectsImpossibleBoardsWithPhantomRooksAndMissingKings() {
         val bogusBoard = IntArray(64) { PieceCode.EMPTY }
         // Fill alternating squares with 16 White Rooks and zero Kings

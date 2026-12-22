@@ -31,8 +31,9 @@ import kotlinx.coroutines.launch
 /**
  * Dual-window system overlay service (requires explicit SYSTEM_ALERT_WINDOW grant):
  * 1) Full-screen transparent click-through arrow layer (FLAG_NOT_TOUCHABLE)
- * 2) Draggable floating controller panel (collapsible to a compact pill) with
- *    Pause/Resume, Resync, Arrow ON/OFF, Box ON/OFF, Open App, and Stop actions.
+ * 2) Ultra-compact draggable top toolbar strip (positioned above the chessboard) that
+ *    publishes its exact screen bounds to OverlayBridge.panelScreenRect so the CV detector
+ *    ignores its own overlay pixels.
  */
 class OverlayArrowService : Service() {
 
@@ -44,9 +45,8 @@ class OverlayArrowService : Service() {
     private var controllerRoot: LinearLayout? = null
     private var controllerParams: WindowManager.LayoutParams? = null
 
-    // Panel subviews
     private var collapsedPill: LinearLayout? = null
-    private var expandedPanel: LinearLayout? = null
+    private var expandedBar: LinearLayout? = null
     private var pillDot: View? = null
     private var pillMoveText: TextView? = null
     private var pillEvalText: TextView? = null
@@ -155,15 +155,20 @@ class OverlayArrowService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = dp(12f)
-                y = dp(96f)
+                x = dp(8f)
+                // Place cleanly inside top URL/header zone so it stays ABOVE the chessboard
+                y = dp(34f)
             }
             try {
                 wm.addView(root, params)
                 controllerRoot = root
                 controllerParams = params
                 attachDragListener(collapsedPill!!, params, onTap = { setExpanded(true) })
-                attachDragListener(expandedPanel!!.getChildAt(0), params, onTap = null)
+                attachDragListener(expandedBar!!.getChildAt(0), params, onTap = null)
+                root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    publishPanelBounds()
+                }
+                root.post { publishPanelBounds() }
             } catch (_: Throwable) {
                 controllerRoot = null
                 controllerParams = null
@@ -180,11 +185,11 @@ class OverlayArrowService : Service() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
-            minimumHeight = dp(48f)
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+            minimumHeight = dp(40f)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#EB0E1624"))
-                cornerRadius = dp(24f).toFloat()
+                cornerRadius = dp(20f).toFloat()
                 setStroke(dp(1.2f), Color.parseColor("#22E584"))
             }
             visibility = if (isExpanded) View.GONE else View.VISIBLE
@@ -192,21 +197,21 @@ class OverlayArrowService : Service() {
         val pDot = makeStatusDot()
         val pMove = TextView(this).apply {
             setTextColor(Color.parseColor("#FACC15"))
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setPadding(dp(8f), 0, 0, 0)
-            text = "BEST: --"
+            setPadding(dp(6f), 0, 0, 0)
+            text = "--"
         }
         val pEval = TextView(this).apply {
             setTextColor(Color.parseColor("#22E584"))
-            textSize = 12f
+            textSize = 11f
             typeface = Typeface.MONOSPACE
-            setPadding(dp(8f), 0, dp(8f), 0)
+            setPadding(dp(6f), 0, dp(6f), 0)
             text = "0.00"
         }
         val pExpand = TextView(this).apply {
             setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 14f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             text = "▾"
         }
@@ -220,118 +225,105 @@ class OverlayArrowService : Service() {
         pillEvalText = pEval
         collapsedPill = pill
 
-        // --- Expanded floating controller panel ---
-        val panel = LinearLayout(this).apply {
+        // --- Ultra-compact single-row top controller strip (never covers rank 8!) ---
+        val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10f), dp(8f), dp(10f), dp(10f))
+            setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#EE0E1624"))
-                cornerRadius = dp(16f).toFloat()
+                cornerRadius = dp(14f).toFloat()
                 setStroke(dp(1.2f), Color.parseColor("#334155"))
             }
             visibility = if (isExpanded) View.VISIBLE else View.GONE
         }
 
-        // Row 0: Draggable header grip + status + best move + collapse
-        val header = LinearLayout(this).apply {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(40f)
-            setPadding(dp(2f), 0, dp(2f), dp(4f))
+        }
+
+        // Draggable status + move handle
+        val handle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4f), dp(2f), dp(6f), dp(2f))
         }
         val grip = TextView(this).apply {
             setTextColor(Color.parseColor("#64748B"))
-            textSize = 15f
+            textSize = 13f
             text = "⋮⋮"
-            setPadding(0, 0, dp(6f), 0)
+            setPadding(0, 0, dp(4f), 0)
         }
         val hDot = makeStatusDot()
-        val hTitle = TextView(this).apply {
-            setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(6f), 0, dp(8f), 0)
-            text = "ARENA"
-        }
         val hMove = TextView(this).apply {
             setTextColor(Color.parseColor("#FACC15"))
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setPadding(dp(5f), 0, 0, 0)
             text = "--"
         }
         val hEval = TextView(this).apply {
             setTextColor(Color.parseColor("#22E584"))
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(6f), 0, dp(8f), 0)
-            text = "0.00"
-        }
-        val btnCollapse = makeMiniHeaderButton("—") {
-            setExpanded(false)
-        }
-        header.addView(grip)
-        header.addView(hDot)
-        header.addView(hTitle)
-        header.addView(hMove)
-        header.addView(hEval)
-        header.addView(btnCollapse)
-
-        // Row 1: Compact live status line
-        val statusText = TextView(this).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
             textSize = 10.5f
-            setPadding(dp(4f), 0, dp(4f), dp(6f))
-            text = "Ready — share screen to track"
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(4f), 0, dp(2f), 0)
+            text = "0.0"
         }
+        handle.addView(grip)
+        handle.addView(hDot)
+        handle.addView(hMove)
+        handle.addView(hEval)
 
-        // Row 2: Action buttons row 1 (Pause/Resume, Resync, Arrow)
-        val row1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val bPause = makeActionChip("Pause", "#FACC15", "#1E293B") {
+        val bPause = makeIconButton("⏸", "#FACC15", "#1E293B") {
             val action = if (currentPayload.isPaused) ScreenCaptureService.ACTION_RESUME else ScreenCaptureService.ACTION_PAUSE
             ScreenCaptureService.sendAction(this, action)
         }
-        val bResync = makeActionChip("Resync", "#E2E8F0", "#1E293B") {
+        val bResync = makeIconButton("↻", "#E2E8F0", "#1E293B") {
             ScreenCaptureService.sendAction(this, ScreenCaptureService.ACTION_RESYNC)
         }
-        val bArrow = makeActionChip("Arrow", "#22E584", "#0C291C") {
+        val bArrow = makeIconButton("↗", "#22E584", "#0C291C") {
             OverlayBridge.emitCommand(OverlayActionCommand.TOGGLE_ARROW)
         }
-        row1.addView(bPause, chipLayoutParams(endMarginDp = 5f))
-        row1.addView(bResync, chipLayoutParams(endMarginDp = 5f))
-        row1.addView(bArrow, chipLayoutParams(endMarginDp = 0f))
-
-        // Row 3: Action buttons row 2 (Box, App, Stop)
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(5f), 0, 0)
-        }
-        val bBox = makeActionChip("Box", "#94A3B8", "#1E293B") {
+        val bBox = makeIconButton("□", "#38BDF8", "#102536") {
             OverlayBridge.emitCommand(OverlayActionCommand.TOGGLE_BOX)
         }
-        val bApp = makeActionChip("App", "#38BDF8", "#102536") {
+        val bApp = makeIconButton("⌂", "#CBD5E1", "#1E293B") {
             val openIntent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             startActivity(openIntent)
         }
-        val bStop = makeActionChip("Stop", "#F87171", "#331418") {
+        val bStop = makeIconButton("✕", "#F87171", "#331418") {
             OverlayBridge.emitCommand(OverlayActionCommand.STOP_ALL)
             ScreenCaptureService.sendAction(this, ScreenCaptureService.ACTION_STOP)
             removeAllOverlays()
             stopSelf()
         }
-        row2.addView(bBox, chipLayoutParams(endMarginDp = 5f))
-        row2.addView(bApp, chipLayoutParams(endMarginDp = 5f))
-        row2.addView(bStop, chipLayoutParams(endMarginDp = 0f))
+        val bCollapse = makeIconButton("—", "#94A3B8", "#1E293B") {
+            setExpanded(false)
+        }
 
-        panel.addView(header)
-        panel.addView(statusText)
-        panel.addView(row1)
-        panel.addView(row2)
+        row.addView(handle)
+        row.addView(bPause, iconLp())
+        row.addView(bResync, iconLp())
+        row.addView(bArrow, iconLp())
+        row.addView(bBox, iconLp())
+        row.addView(bApp, iconLp())
+        row.addView(bStop, iconLp())
+        row.addView(bCollapse, iconLp(endMarginDp = 0f))
+
+        // Slim secondary line (only shown when warning/invalid/paused so bar stays ultra-thin when healthy!)
+        val statusText = TextView(this).apply {
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 9.5f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(6f), dp(2f), dp(6f), dp(1f))
+            visibility = View.GONE
+        }
+
+        container.addView(row)
+        container.addView(statusText)
 
         panelDot = hDot
         panelMoveText = hMove
@@ -340,69 +332,70 @@ class OverlayArrowService : Service() {
         btnPauseResume = bPause
         btnArrowToggle = bArrow
         btnBoxToggle = bBox
-        expandedPanel = panel
+        expandedBar = container
 
         root.addView(pill)
-        root.addView(panel)
+        root.addView(container)
         return root
     }
 
     private fun makeStatusDot(): View = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(9f), dp(9f))
+        layoutParams = LinearLayout.LayoutParams(dp(8f), dp(8f))
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.parseColor("#22E584"))
         }
     }
 
-    private fun makeMiniHeaderButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
-        text = label
-        setTextColor(Color.parseColor("#CBD5E1"))
-        textSize = 14f
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        minWidth = dp(40f)
-        minHeight = dp(40f)
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E293B"))
-            cornerRadius = dp(10f).toFloat()
-        }
-        setOnClickListener { onClick() }
-    }
-
-    private fun makeActionChip(label: String, textHex: String, bgHex: String, onClick: () -> Unit): TextView =
+    private fun makeIconButton(glyph: String, textHex: String, bgHex: String, onClick: () -> Unit): TextView =
         TextView(this).apply {
-            text = label
+            text = glyph
             setTextColor(Color.parseColor(textHex))
-            textSize = 11.5f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            minWidth = dp(58f)
-            minHeight = dp(40f)
-            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+            minWidth = dp(34f)
+            minHeight = dp(34f)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor(bgHex))
-                cornerRadius = dp(10f).toFloat()
-                setStroke(dp(1f), Color.parseColor("#334155"))
+                cornerRadius = dp(9f).toFloat()
+                setStroke(dp(0.8f), Color.parseColor("#334155"))
             }
             setOnClickListener { onClick() }
         }
 
-    private fun chipLayoutParams(endMarginDp: Float): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+    private fun iconLp(endMarginDp: Float = 3f): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(dp(34f), dp(34f)).apply {
             marginEnd = dp(endMarginDp)
         }
 
     private fun setExpanded(expanded: Boolean) {
         isExpanded = expanded
         collapsedPill?.visibility = if (expanded) View.GONE else View.VISIBLE
-        expandedPanel?.visibility = if (expanded) View.VISIBLE else View.GONE
+        expandedBar?.visibility = if (expanded) View.VISIBLE else View.GONE
         val p = controllerParams ?: return
         val root = controllerRoot ?: return
         try {
             windowManager?.updateViewLayout(root, p)
+            root.post { publishPanelBounds() }
         } catch (_: Throwable) {
         }
+    }
+
+    private fun publishPanelBounds() {
+        val root = controllerRoot ?: run {
+            OverlayBridge.panelScreenRect = null
+            return
+        }
+        if (root.width <= 0 || root.height <= 0) return
+        val loc = IntArray(2)
+        root.getLocationOnScreen(loc)
+        OverlayBridge.panelScreenRect = OverlayBoardRect(
+            left = loc[0].toFloat(),
+            top = loc[1].toFloat(),
+            right = (loc[0] + root.width).toFloat(),
+            bottom = (loc[1] + root.height).toFloat()
+        )
     }
 
     private fun renderPanel(p: OverlayPayload) {
@@ -416,30 +409,33 @@ class OverlayArrowService : Service() {
         (pillDot?.background as? GradientDrawable)?.setColor(dotColor)
         (panelDot?.background as? GradientDrawable)?.setColor(dotColor)
 
-        val moveDisplay = if (p.fairPlayActive) "HIDDEN" else p.bestMoveSan
-        val evalDisplay = if (p.fairPlayActive) "GUARD" else p.evalText
-        pillMoveText?.text = if (p.fairPlayActive) "GUARD ON" else "BEST: $moveDisplay"
-        pillEvalText?.text = if (p.fairPlayActive) "" else evalDisplay
+        val moveDisplay = if (p.fairPlayActive) "GUARD" else p.bestMoveSan
+        val evalDisplay = if (p.fairPlayActive) "" else p.evalText
+        pillMoveText?.text = moveDisplay
+        pillEvalText?.text = evalDisplay
         panelMoveText?.text = moveDisplay
         panelEvalText?.text = evalDisplay
-        panelStatusText?.text = when {
-            p.fairPlayActive -> "Fair-Play Guard ON — arrows & eval hidden"
-            p.isPaused -> "Capture paused — arrows hidden"
-            else -> p.statusLine
+
+        val showWarning = p.fairPlayActive || p.isPaused || (p.isCapturing && !p.positionValid)
+        panelStatusText?.visibility = if (showWarning) View.VISIBLE else View.GONE
+        if (showWarning) {
+            panelStatusText?.text = when {
+                p.fairPlayActive -> "Fair-Play Guard ON — arrows hidden"
+                p.isPaused -> "Paused — arrows hidden"
+                else -> p.statusLine
+            }
         }
 
-        btnPauseResume?.text = if (p.isPaused) "Resume" else "Pause"
+        btnPauseResume?.text = if (p.isPaused) "▶" else "⏸"
         btnPauseResume?.setTextColor(Color.parseColor(if (p.isPaused) "#22E584" else "#FACC15"))
 
         val arrowOn = p.arrowEnabled && !p.fairPlayActive
-        btnArrowToggle?.text = if (arrowOn) "Arrow ON" else "Arrow OFF"
-        btnArrowToggle?.setTextColor(Color.parseColor(if (arrowOn) "#22E584" else "#94A3B8"))
+        btnArrowToggle?.setTextColor(Color.parseColor(if (arrowOn) "#22E584" else "#64748B"))
         (btnArrowToggle?.background as? GradientDrawable)?.setColor(
             Color.parseColor(if (arrowOn) "#0C291C" else "#1E293B")
         )
 
-        btnBoxToggle?.text = if (p.showBoardBox) "Box ON" else "Box OFF"
-        btnBoxToggle?.setTextColor(Color.parseColor(if (p.showBoardBox) "#38BDF8" else "#94A3B8"))
+        btnBoxToggle?.setTextColor(Color.parseColor(if (p.showBoardBox) "#38BDF8" else "#64748B"))
         (btnBoxToggle?.background as? GradientDrawable)?.setColor(
             Color.parseColor(if (p.showBoardBox) "#102536" else "#1E293B")
         )
@@ -471,9 +467,10 @@ class OverlayArrowService : Service() {
                     val dy = (event.rawY - touchY).toInt()
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
                     params.x = (initialX + dx).coerceIn(0, (screenW - root.width).coerceAtLeast(0))
-                    params.y = (initialY + dy).coerceIn(dp(20f), (screenH - root.height - dp(20f)).coerceAtLeast(dp(20f)))
+                    params.y = (initialY + dy).coerceIn(dp(12f), (screenH - root.height - dp(12f)).coerceAtLeast(dp(12f)))
                     try {
                         windowManager?.updateViewLayout(root, params)
+                        publishPanelBounds()
                     } catch (_: Throwable) {
                     }
                     true
@@ -481,6 +478,7 @@ class OverlayArrowService : Service() {
 
                 MotionEvent.ACTION_UP -> {
                     if (!moved) onTap?.invoke()
+                    publishPanelBounds()
                     true
                 }
 
@@ -503,6 +501,7 @@ class OverlayArrowService : Service() {
     }
 
     private fun removeAllOverlays() {
+        OverlayBridge.panelScreenRect = null
         val wm = windowManager
         arrowView?.let {
             try { wm?.removeView(it) } catch (_: Throwable) {}

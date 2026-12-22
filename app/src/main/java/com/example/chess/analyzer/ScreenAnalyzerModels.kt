@@ -129,6 +129,13 @@ object ScreenCaptureBridge {
     private val _snapshot = MutableStateFlow(ScreenCaptureSnapshot())
     val snapshot: StateFlow<ScreenCaptureSnapshot> = _snapshot.asStateFlow()
 
+    /**
+     * Tracks when Chess Bot Arena itself is visible so MediaProjection doesn't overwrite
+     * a live external-app capture by scanning our own preview board and arrows.
+     */
+    @Volatile
+    var isSelfAppForeground: Boolean = false
+
     fun update(transform: (ScreenCaptureSnapshot) -> ScreenCaptureSnapshot) {
         _snapshot.value = transform(_snapshot.value)
     }
@@ -281,6 +288,14 @@ object OverlayBridge {
     private val _payload = MutableStateFlow(OverlayPayload())
     val payload: StateFlow<OverlayPayload> = _payload.asStateFlow()
 
+    /**
+     * Real screen-pixel rectangle currently occupied by the floating controller panel.
+     * Used to mask out our own panel pixels during chessboard detection so the panel
+     * never breaks border checks or gets mistaken for chess pieces.
+     */
+    @Volatile
+    var panelScreenRect: OverlayBoardRect? = null
+
     private val _commandCounter = MutableStateFlow(0L to (null as OverlayActionCommand?))
     val commandEvent: StateFlow<Pair<Long, OverlayActionCommand?>> = _commandCounter.asStateFlow()
 
@@ -293,6 +308,7 @@ object OverlayBridge {
     }
 
     fun reset() {
+        panelScreenRect = null
         _payload.value = OverlayPayload()
     }
 }

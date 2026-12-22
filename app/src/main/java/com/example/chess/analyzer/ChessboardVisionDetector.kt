@@ -46,7 +46,10 @@ object ChessboardVisionDetector {
         val botMass: Float,
         val asymX: Float,
         val topSpreadRatio: Float,
-        val isUniformHighlight: Boolean
+        val isUniformHighlight: Boolean,
+        val darkFillRatio: Float = 0f,
+        val brightFillRatio: Float = 0f,
+        val isMasked: Boolean = false
     )
 
     private data class SquareClassification(
@@ -58,23 +61,30 @@ object ChessboardVisionDetector {
     fun analyzeBitmap(
         bitmap: android.graphics.Bitmap,
         activeSideHint: com.example.chess.engine.PieceColor = com.example.chess.engine.PieceColor.WHITE,
-        lastFingerprint: Long? = null
+        lastFingerprint: Long? = null,
+        maskedRect: BoardBounds? = null
     ): DetectedBoardResult {
         val targetMax = 560
-        val scaled = if (bitmap.width > targetMax || bitmap.height > targetMax) {
+        val (scaled, scaledMask) = if (bitmap.width > targetMax || bitmap.height > targetMax) {
             val scale = targetMax.toFloat() / kotlin.math.max(bitmap.width, bitmap.height)
-            android.graphics.Bitmap.createScaledBitmap(
-                bitmap,
-                (bitmap.width * scale).toInt().coerceAtLeast(64),
-                (bitmap.height * scale).toInt().coerceAtLeast(64),
-                true
-            )
+            val nw = (bitmap.width * scale).toInt().coerceAtLeast(64)
+            val nh = (bitmap.height * scale).toInt().coerceAtLeast(64)
+            val sBmp = android.graphics.Bitmap.createScaledBitmap(bitmap, nw, nh, true)
+            val sMask = maskedRect?.let {
+                BoardBounds(
+                    left = (it.left * scale).toInt(),
+                    top = (it.top * scale).toInt(),
+                    right = (it.right * scale).toInt(),
+                    bottom = (it.bottom * scale).toInt()
+                )
+            }
+            sBmp to sMask
         } else {
-            bitmap
+            bitmap to maskedRect
         }
         val pixels = IntArray(scaled.width * scaled.height)
         scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
-        val result = analyzePixels(pixels, scaled.width, scaled.height, activeSideHint, lastFingerprint)
+        val result = analyzePixels(pixels, scaled.width, scaled.height, activeSideHint, lastFingerprint, scaledMask)
         if (scaled !== bitmap && !scaled.isRecycled) {
             scaled.recycle()
         }
@@ -86,7 +96,8 @@ object ChessboardVisionDetector {
         width: Int,
         height: Int,
         activeSideHint: com.example.chess.engine.PieceColor = com.example.chess.engine.PieceColor.WHITE,
-        lastFingerprint: Long? = null
+        lastFingerprint: Long? = null,
+        maskedRect: BoardBounds? = null
     ): DetectedBoardResult {
         if (width < 64 || height < 64 || argb.size < width * height) {
             return emptyFailure("Frame too small for chessboard detection ($width × $height)")
@@ -102,7 +113,7 @@ object ChessboardVisionDetector {
         }
 
         // 1. Calibrated 8x8 board boundary detection using grid periodicity + checkerboard parity purity
-        val grid = findCalibratedBoardBounds(argb, lum, width, height)
+        val grid = findCalibratedBoardBounds(argb, lum, width, height, maskedRect)
             ?: return emptyFailure("No clear 8×8 chessboard grid found — keep full board visible")
 
         if (grid.contrastScore < 14f) {
@@ -131,26 +142,32 @@ object ChessboardVisionDetector {
             )
         }
 
-        // 3. Extract highlight-immune local features for all 64 visual squares
+        // 3. Extract highlight-immune local features for all 64 visual squares (skipping masked overlay rect)
         val visualFeatures = Array(64) { idx ->
             val vr = idx / 8
             val vc = idx % 8
-            extractSquareFeatures(argb, lum, width, height, grid.bounds, vr, vc)
+            extractSquareFeatures(argb, lum, width, height, grid.bounds, vr, vc, maskedRect)
         }
 
         // 4. Identify occupied vs empty FIRST (class 0 = EMPTY is first-class!)
-        val occupiedMask = BooleanArray(64) { i -> isSquareOccupied(visualFeatures[i]) }
+        val occupiedMask = BooleanArray(64) { i -> !visualFeatures[i].isMasked && isSquareOccupied(visualFeatures[i]) }
         val occupiedFillLums = ArrayList<Float>()
+        var maxBoardPieceH = 0.70f
         for (i in 0 until 64) {
-            if (occupiedMask[i] && visualFeatures[i].fillSampleCount > 0) {
-                occupiedFillLums += visualFeatures[i].fillLumP70
+            if (occupiedMask[i]) {
+                if (visualFeatures[i].fillSampleCount > 0) {
+                    occupiedFillLums += visualFeatures[i].fillLumMedian
+                }
+                if (visualFeatures[i].heightSpan > maxBoardPieceH) {
+                    maxBoardPieceH = visualFeatures[i].heightSpan
+                }
             }
         }
         val colorSplitLum = computeAdaptivePieceColorThreshold(occupiedFillLums)
 
         // 5. Run 13-class classification across all 64 visual cells
         val visualResults = Array(64) { idx ->
-            classifySquare13(visualFeatures[idx], occupiedMask[idx], colorSplitLum)
+            classifySquare13(visualFeatures[idx], occupiedMask[idx], colorSplitLum, maxBoardPieceH)
         }
 
         // 6. Auto-detect board orientation (White-at-bottom vs Black-at-bottom)
@@ -242,7 +259,8 @@ object ChessboardVisionDetector {
         argb: IntArray,
         lum: FloatArray,
         w: Int,
-        h: Int
+        h: Int,
+        maskedRect: BoardBounds? = null
     ): GridCandidate? {
         val minDim = kotlin.math.min(w, h)
         val candidateSides = linkedSetOf<Int>()
@@ -303,7 +321,8 @@ object ChessboardVisionDetector {
                     val eval = scoreGridCandidate(
                         argb, lum, w, h, left, top, side,
                         minParityPurity = 0.46f,
-                        coarse = true
+                        coarse = true,
+                        maskedRect = maskedRect
                     )
                     if (eval != null && (best == null || eval.alignmentScore > best.alignmentScore)) {
                         best = eval
@@ -333,7 +352,8 @@ object ChessboardVisionDetector {
                 val cand = scoreGridCandidate(
                     argb, lum, w, h, l, t, s,
                     minParityPurity = 0.50f,
-                    coarse = false
+                    coarse = false,
+                    maskedRect = maskedRect
                 )
                 if (cand != null && cand.alignmentScore > refined.alignmentScore) {
                     refined = cand
@@ -353,7 +373,8 @@ object ChessboardVisionDetector {
             val cand = scoreGridCandidate(
                 argb, lum, w, h, refined.bounds.left, t, snapS,
                 minParityPurity = 0.54f,
-                coarse = false
+                coarse = false,
+                maskedRect = maskedRect
             )
             if (cand != null && cand.alignmentScore > snapped.alignmentScore) {
                 snapped = cand
@@ -365,7 +386,8 @@ object ChessboardVisionDetector {
             val cand = scoreGridCandidate(
                 argb, lum, w, h, l, bestTopAfterVSnap, snapS,
                 minParityPurity = 0.54f,
-                coarse = false
+                coarse = false,
+                maskedRect = maskedRect
             )
             if (cand != null && cand.alignmentScore > snapped.alignmentScore) {
                 snapped = cand
@@ -376,7 +398,8 @@ object ChessboardVisionDetector {
             argb, lum, w, h,
             snapped.bounds.left, snapped.bounds.top, snapped.bounds.width,
             minParityPurity = 0.62f,
-            coarse = false
+            coarse = false,
+            maskedRect = maskedRect
         ) ?: return null
 
         return if (finalCheck.contrastScore >= 14f && finalCheck.boundaryConfidence >= 0.30f) finalCheck else null
@@ -430,6 +453,11 @@ object ChessboardVisionDetector {
         return if (l >= 0 && r > l + 64) l to r else null
     }
 
+    private fun isInsideMask(x: Int, y: Int, mask: BoardBounds?): Boolean {
+        if (mask == null) return false
+        return x in mask.left..mask.right && y in mask.top..mask.bottom
+    }
+
     private fun scoreGridCandidate(
         argb: IntArray,
         lum: FloatArray,
@@ -439,13 +467,13 @@ object ChessboardVisionDetector {
         top: Int,
         side: Int,
         minParityPurity: Float = 0.62f,
-        coarse: Boolean = false
+        coarse: Boolean = false,
+        maskedRect: BoardBounds? = null
     ): GridCandidate? {
         if (left < 0 || top < 0 || left + side > w || top + side > h || side < 64) return null
         val sq = side / 8f
 
-        // 1. Measure checkerboard parity FIRST so we know the board's true square contrast
-        //    and can cap chrome-to-board edge spikes below!
+        // 1. Measure checkerboard parity FIRST (ignoring any pixels covered by our own floating panel)
         val evenR = ArrayList<Float>(128); val evenG = ArrayList<Float>(128); val evenB = ArrayList<Float>(128)
         val oddR = ArrayList<Float>(128); val oddG = ArrayList<Float>(128); val oddB = ArrayList<Float>(128)
         val offsets = if (coarse) {
@@ -459,6 +487,7 @@ object ChessboardVisionDetector {
                 for ((ox, oy) in offsets) {
                     val px = (left + (c + ox) * sq).toInt().coerceIn(0, w - 1)
                     val py = (top + (r + oy) * sq).toInt().coerceIn(0, h - 1)
+                    if (isInsideMask(px, py, maskedRect)) continue
                     val col = argb[py * w + px]
                     val cr = ((col ushr 16) and 0xFF).toFloat()
                     val cg = ((col ushr 8) and 0xFF).toFloat()
@@ -471,6 +500,7 @@ object ChessboardVisionDetector {
                 }
             }
         }
+        if (evenR.size < 16 || oddR.size < 16) return null
 
         val cEven = floatArrayOf(median(evenR), median(evenG), median(evenB))
         val cOdd = floatArrayOf(median(oddR), median(oddG), median(oddB))
@@ -481,17 +511,23 @@ object ChessboardVisionDetector {
         val contrast = colorDist(lightRgb, darkRgb)
         if (contrast < 14f) return null
 
-        // Measure percentage of all 64 squares AND each outer row/col whose corners match expected parity
+        // Measure percentage of unmasked squares AND each outer row/col whose corners match expected parity
         var parityHits = 0
+        var unmaskedSquares = 0
         val rowHits = IntArray(8)
+        val rowVisible = IntArray(8)
         val colHits = IntArray(8)
+        val colVisible = IntArray(8)
         for (r in 0 until 8) {
             for (c in 0 until 8) {
                 val expectedRgb = if ((r + c) % 2 == 0) cEven else cOdd
                 var match = 0
+                var sampled = 0
                 for ((ox, oy) in offsets) {
                     val px = (left + (c + ox) * sq).toInt().coerceIn(0, w - 1)
                     val py = (top + (r + oy) * sq).toInt().coerceIn(0, h - 1)
+                    if (isInsideMask(px, py, maskedRect)) continue
+                    sampled++
                     val col = argb[py * w + px]
                     val cr = ((col ushr 16) and 0xFF).toFloat()
                     val cg = ((col ushr 8) and 0xFF).toFloat()
@@ -499,26 +535,42 @@ object ChessboardVisionDetector {
                     val d = colorDist(cr, cg, cb, expectedRgb[0], expectedRgb[1], expectedRgb[2])
                     if (d < contrast * 0.42f + 10f) match++
                 }
-                if (match >= (if (coarse) 2 else 3)) {
+                if (sampled == 0) continue
+                unmaskedSquares++
+                rowVisible[r]++
+                colVisible[c]++
+                val needed = if (sampled <= 2) 1 else if (coarse) 2 else 3
+                if (match >= needed) {
                     parityHits++
                     rowHits[r]++
                     colHits[c]++
                 }
             }
         }
-        val parityPurity = parityHits / 64f
+        if (unmaskedSquares < 36) return null
+        val parityPurity = parityHits.toFloat() / unmaskedSquares.toFloat()
         if (parityPurity < minParityPurity) return null
 
         // Reject 1-rank / 1-file shifted candidates sitting partially on uniform app chrome
-        val minBorderHits = if (coarse) 2 else 4
-        if (rowHits[0] < minBorderHits || rowHits[7] < minBorderHits ||
-            colHits[0] < minBorderHits || colHits[7] < minBorderHits
-        ) {
+        // (while tolerating rows partially covered by the masked floating controller panel!)
+        fun borderRowOk(r: Int): Boolean {
+            val vis = rowVisible[r]
+            if (vis == 0) return true
+            val minNeeded = kotlin.math.max(1, ((vis * (if (coarse) 2 else 4)) + 7) / 8)
+            return rowHits[r] >= minNeeded
+        }
+        fun borderColOk(c: Int): Boolean {
+            val vis = colVisible[c]
+            if (vis == 0) return true
+            val minNeeded = kotlin.math.max(1, ((vis * (if (coarse) 2 else 4)) + 7) / 8)
+            return colHits[c] >= minNeeded
+        }
+        if (!borderRowOk(0) || !borderRowOk(7) || !borderColOk(0) || !borderColOk(7)) {
             return null
         }
 
         // 2. Measure sharp internal 7 horizontal + 7 vertical square-border transitions INDEPENDENTLY,
-        //    clamping each sample to expected square contrast so a chrome edge cannot mimic a grid.
+        //    clamping each sample to expected square contrast & skipping masked overlay pixels.
         val edgeCap = (kotlin.math.abs(lumEven - lumOdd) * 1.15f).coerceAtLeast(24f)
         var hLineEdge = 0f
         var hMidEdge = 0f
@@ -529,9 +581,11 @@ object ChessboardVisionDetector {
             val my = (top + (k - 0.5f) * sq).toInt().coerceIn(1, h - 2)
             var x = left + 4
             while (x < left + side - 4) {
-                hLineEdge += kotlin.math.abs(lum[(ly + 1) * w + x] - lum[(ly - 1) * w + x]).coerceAtMost(edgeCap)
-                hMidEdge += kotlin.math.abs(lum[(my + 1) * w + x] - lum[(my - 1) * w + x]).coerceAtMost(edgeCap)
-                samples++
+                if (!isInsideMask(x, ly, maskedRect) && !isInsideMask(x, my, maskedRect)) {
+                    hLineEdge += kotlin.math.abs(lum[(ly + 1) * w + x] - lum[(ly - 1) * w + x]).coerceAtMost(edgeCap)
+                    hMidEdge += kotlin.math.abs(lum[(my + 1) * w + x] - lum[(my - 1) * w + x]).coerceAtMost(edgeCap)
+                    samples++
+                }
                 x += xStep
             }
         }
@@ -547,9 +601,11 @@ object ChessboardVisionDetector {
             val mx = (left + (k - 0.5f) * sq).toInt().coerceIn(1, w - 2)
             var y = top + 4
             while (y < top + side - 4) {
-                vLineEdge += kotlin.math.abs(lum[y * w + lx + 1] - lum[y * w + lx - 1]).coerceAtMost(edgeCap)
-                vMidEdge += kotlin.math.abs(lum[y * w + mx + 1] - lum[y * w + mx - 1]).coerceAtMost(edgeCap)
-                samples++
+                if (!isInsideMask(lx, y, maskedRect) && !isInsideMask(mx, y, maskedRect)) {
+                    vLineEdge += kotlin.math.abs(lum[y * w + lx + 1] - lum[y * w + lx - 1]).coerceAtMost(edgeCap)
+                    vMidEdge += kotlin.math.abs(lum[y * w + mx + 1] - lum[y * w + mx - 1]).coerceAtMost(edgeCap)
+                    samples++
+                }
                 y += yStep
             }
         }
@@ -588,7 +644,8 @@ object ChessboardVisionDetector {
         imgH: Int,
         bounds: BoardBounds,
         vRow: Int,
-        vCol: Int
+        vCol: Int,
+        maskedRect: BoardBounds? = null
     ): SquareFeatures {
         val sqW = bounds.width / 8f
         val sqH = bounds.height / 8f
@@ -598,6 +655,32 @@ object ChessboardVisionDetector {
         val y1 = (bounds.top + (vRow + 1) * sqH).toInt().coerceIn(y0 + 2, imgH)
         val cellW = x1 - x0
         val cellH = y1 - y0
+        val cx = (x0 + x1) / 2
+        val cy = (y0 + y1) / 2
+        if (isInsideMask(cx, cy, maskedRect)) {
+            return SquareFeatures(
+                bgRgb = floatArrayOf(128f, 128f, 128f),
+                fgRatio = 0f,
+                edgeDensity = 0f,
+                lumStdDev = 0f,
+                fillLumP70 = 128f,
+                fillLumMedian = 128f,
+                fillSampleCount = 0,
+                heightSpan = 0f,
+                widthSpan = 0f,
+                wTop = 0f,
+                wUpperMid = 0f,
+                wLowerMid = 0f,
+                wBase = 0f,
+                topMass = 0f,
+                midMass = 0f,
+                botMass = 0f,
+                asymX = 0f,
+                topSpreadRatio = 0f,
+                isUniformHighlight = true,
+                isMasked = true
+            )
+        }
 
         // Sample THIS square's own inner-border ring (6%..12% inset) -> IMMUNE to last-move yellow/green highlights!
         val bR = ArrayList<Float>(64)
@@ -640,11 +723,11 @@ object ChessboardVisionDetector {
         val bgRgb = floatArrayOf(median(bR), median(bG), median(bB))
         val bgLum = rgbLum(bgRgb)
 
-        // Inner piece analysis box (avoid square border lines & corner coordinate glyphs)
-        val ix0 = (x0 + (cellW * 0.13f).toInt()).coerceIn(0, imgW - 1)
-        val ix1 = (x1 - (cellW * 0.13f).toInt()).coerceIn(ix0 + 1, imgW)
-        val iy0 = (y0 + (cellH * 0.09f).toInt()).coerceIn(0, imgH - 1)
-        val iy1 = (y1 - (cellH * 0.09f).toInt()).coerceIn(iy0 + 1, imgH)
+        // Inner piece analysis box (avoid square border lines while preserving full Cburnett piece height)
+        val ix0 = (x0 + (cellW * 0.11f).toInt()).coerceIn(0, imgW - 1)
+        val ix1 = (x1 - (cellW * 0.11f).toInt()).coerceIn(ix0 + 1, imgW)
+        val iy0 = (y0 + (cellH * 0.05f).toInt()).coerceIn(0, imgH - 1)
+        val iy1 = (y1 - (cellH * 0.05f).toInt()).coerceIn(iy0 + 1, imgH)
         val innerW = ix1 - ix0
         val innerH = iy1 - iy0
         val step = kotlin.math.max(1, kotlin.math.min(innerW, innerH) / 28)
@@ -739,11 +822,18 @@ object ChessboardVisionDetector {
         val variance = if (total == 0) 0.0 else (lumSqSum / total) - (meanLum * meanLum)
         val lumStdDev = kotlin.math.sqrt(variance.coerceAtLeast(0.0)).toFloat()
 
-        // Prefer non-edge interior fill luminance (so Cburnett white pieces with thick black outlines stay WHITE!)
+        // Prefer non-edge interior fill luminance (so Cburnett white pieces with black outlines stay WHITE
+        // and Cburnett black pieces with thin white inner lines stay BLACK!)
         val colorSource = if (interiorFillLums.size >= 6) interiorFillLums else allFgLums
         colorSource.sort()
         val fillP70 = if (colorSource.isNotEmpty()) colorSource[(colorSource.size * 7 / 10).coerceAtMost(colorSource.lastIndex)] else bgLum
         val fillMedian = if (colorSource.isNotEmpty()) colorSource[colorSource.size / 2] else bgLum
+        val darkFillRatio = if (colorSource.isNotEmpty()) {
+            colorSource.count { it < 95f }.toFloat() / colorSource.size.toFloat()
+        } else 0f
+        val brightFillRatio = if (colorSource.isNotEmpty()) {
+            colorSource.count { it > 180f }.toFloat() / colorSource.size.toFloat()
+        } else 0f
 
         val hSpan = if (fgCount > 0 && maxY >= minY) (maxY - minY + 1).toFloat() / innerH else 0f
         val wSpan = if (fgCount > 0 && maxX >= minX) (maxX - minX + 1).toFloat() / innerW else 0f
@@ -780,7 +870,10 @@ object ChessboardVisionDetector {
             botMass = botMass,
             asymX = asymX,
             topSpreadRatio = topSpread,
-            isUniformHighlight = isUniformHighlight
+            isUniformHighlight = isUniformHighlight,
+            darkFillRatio = darkFillRatio,
+            brightFillRatio = brightFillRatio,
+            isMasked = false
         )
     }
 
@@ -812,8 +905,12 @@ object ChessboardVisionDetector {
     private fun classifySquare13(
         st: SquareFeatures,
         occupied: Boolean,
-        colorSplitLum: Float
+        colorSplitLum: Float,
+        maxBoardPieceH: Float = 0.88f
     ): SquareClassification {
+        if (st.isMasked) {
+            return SquareClassification(com.example.chess.engine.PieceCode.EMPTY, 0.15f, false)
+        }
         if (!occupied) {
             val flatness = (1f - (st.edgeDensity / 0.06f).coerceIn(0f, 1f)) * 0.5f +
                 (1f - (st.fgRatio / 0.10f).coerceIn(0f, 1f)) * 0.5f
@@ -821,14 +918,21 @@ object ChessboardVisionDetector {
             return SquareClassification(com.example.chess.engine.PieceCode.EMPTY, emptyConf, false)
         }
 
-        // Color classification using interior fill (ignores black ink outline!)
-        val isWhite = st.fillLumP70 >= colorSplitLum
+        // Color classification using interior bright-vs-dark fill balance + median interior luminance
+        // (avoids white inner SVG highlights flipping Cburnett BLACK pieces to WHITE!)
+        val fillDelta = st.brightFillRatio - st.darkFillRatio
+        val isWhite = when {
+            fillDelta > 0.14f -> true
+            fillDelta < -0.14f -> false
+            else -> st.fillLumMedian >= colorSplitLum
+        }
         val color = if (isWhite) com.example.chess.engine.PieceColor.WHITE else com.example.chess.engine.PieceColor.BLACK
-        val colorDistFromSplit = kotlin.math.abs(st.fillLumP70 - colorSplitLum)
-        val colorProb = (0.55f + (colorDistFromSplit / 95f).coerceIn(0f, 0.44f)).coerceIn(0.55f, 0.99f)
+        val colorDistFromSplit = kotlin.math.abs(st.fillLumMedian - colorSplitLum)
+        val colorProb = (0.55f + (kotlin.math.abs(fillDelta) * 0.40f + colorDistFromSplit / 160f).coerceIn(0f, 0.44f)).coerceIn(0.55f, 0.99f)
 
-        // 6-class normalized shape prototype scoring (lower distance = better match)
-        val h = st.heightSpan
+        // Normalize piece height against the tallest piece detected on THIS board
+        val normScale = maxBoardPieceH.coerceIn(0.68f, 1.0f)
+        val h = (st.heightSpan / normScale).coerceIn(0.35f, 1.02f)
         val t = st.wTop
         val um = st.wUpperMid
         val lm = st.wLowerMid
@@ -837,13 +941,13 @@ object ChessboardVisionDetector {
         val asy = st.asymX
         val spread = st.topSpreadRatio
 
-        // Prototype scores (negative squared weighted distance; tuned for standard 2D vector pieces like Cburnett/Neo)
-        val pawnScore = -sq(h - 0.56f) * 8.5f - sq(tm - 0.05f) * 14f - sq(t - 0.18f) * 7f - sq(lm - 0.46f) * 4f - sq(asy - 0.02f) * 8f
-        val knightScore = -sq(h - 0.74f) * 4.5f - sq(asy - 0.24f) * 18f - sq(um - 0.58f) * 5f - sq(t - 0.42f) * 4f
-        val bishopScore = -sq(h - 0.78f) * 5.0f - sq(t - 0.26f) * 9f - sq(um - 0.44f) * 5f - sq(spread - 0.42f) * 4f - sq(asy - 0.03f) * 6f
-        val rookScore = -sq(h - 0.68f) * 5.5f - sq(t - 0.56f) * 9f - sq(spread - 0.88f) * 6f - sq(kotlin.math.abs(t - b)) * 6f - sq(tm - 0.30f) * 6f
-        val queenScore = -sq(h - 0.84f) * 5.5f - sq(t - 0.72f) * 9f - sq(spread - 1.05f) * 5f - sq(tm - 0.34f) * 5f - sq(asy - 0.03f) * 6f
-        val kingScore = -sq(h - 0.88f) * 6.0f - sq(t - 0.44f) * 6f - sq(um - 0.56f) * 5f - sq(tm - 0.22f) * 5f - sq(asy - 0.03f) * 6f
+        // Prototype scores (relative height + silhouette mass/width profile — prevents King catch-all!)
+        val pawnScore = -sq(h - 0.68f) * 7.5f - sq(tm - 0.08f) * 10f - sq(t - 0.22f) * 6.5f - sq(lm - 0.48f) * 4f - sq(asy - 0.02f) * 8f
+        val knightScore = -sq(h - 0.86f) * 4.5f - sq(asy - 0.18f) * 14f - sq(um - 0.60f) * 4.5f - sq(t - 0.44f) * 4f
+        val bishopScore = -sq(h - 0.90f) * 4.5f - sq(t - 0.30f) * 8f - sq(um - 0.48f) * 4.5f - sq(spread - 0.46f) * 4f - sq(asy - 0.03f) * 6f
+        val rookScore = -sq(h - 0.80f) * 5.0f - sq(t - 0.60f) * 7.5f - sq(spread - 0.90f) * 6f - sq(kotlin.math.abs(t - b)) * 5.5f - sq(tm - 0.28f) * 5.5f
+        val queenScore = -sq(h - 0.94f) * 5.0f - sq(t - 0.72f) * 7.5f - sq(spread - 1.02f) * 4.5f - sq(tm - 0.32f) * 5f - sq(asy - 0.03f) * 6f
+        val kingScore = -sq(h - 0.97f) * 6.5f - sq(t - 0.38f) * 7f - sq(um - 0.62f) * 5.5f - sq(tm - 0.24f) * 5.5f - sq(asy - 0.03f) * 7f
 
         val logits = floatArrayOf(pawnScore, knightScore, bishopScore, rookScore, queenScore, kingScore)
         val types = arrayOf(

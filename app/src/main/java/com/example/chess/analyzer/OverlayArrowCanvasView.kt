@@ -96,8 +96,8 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val p = payload
-        // Strictly hide visual recommendations when paused, invalid, disabled, or Fair-Play Guard is ON
-        if (!p.visible || p.fairPlayActive || p.isPaused || !p.positionValid) return
+        // Strictly hide everything when invisible, paused, or Fair-Play Guard is ON
+        if (!p.visible || p.fairPlayActive || p.isPaused) return
         val bounds = p.boardBounds ?: return
         if (p.frameWidth <= 0 || p.frameHeight <= 0) return
 
@@ -118,14 +118,20 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
 
         val alphaInt = (p.arrowOpacity.coerceIn(0.35f, 1.0f) * 255f).toInt()
 
+        // Always show calibration outline when Box ON so user can verify board lock
+        // (emerald = valid position, amber = board found but piece validation uncertain)
         if (p.showBoardBox) {
+            val boxColor = if (p.positionValid) Color.parseColor("#22E584") else Color.parseColor("#FACC15")
+            borderPaint.color = boxColor
             borderPaint.alpha = (alphaInt * 0.72f).toInt()
-            cornerTickPaint.alpha = (alphaInt * 0.9f).toInt()
+            cornerTickPaint.color = boxColor
+            cornerTickPaint.alpha = (alphaInt * 0.92f).toInt()
             canvas.drawRect(boardRect.left, boardRect.top, boardRect.right, boardRect.bottom, borderPaint)
             drawCornerTicks(canvas, boardRect)
         }
 
-        if (!p.arrowEnabled || p.arrows.isEmpty()) return
+        // Arrows strictly require a valid position and Arrow ON
+        if (!p.positionValid || !p.arrowEnabled || p.arrows.isEmpty()) return
 
         val mappedArrows = OverlayCoordinateMapper.mapArrowsToScreen(
             arrows = p.arrows,
@@ -140,7 +146,6 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
             offsetY = offY
         )
 
-        // Draw secondary arrow first so primary arrow stays cleanly on top
         mappedArrows.asReversed().forEach { geom ->
             drawArrow(canvas, geom, alphaInt)
         }
@@ -148,16 +153,12 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
 
     private fun drawCornerTicks(canvas: Canvas, r: OverlayBoardRect) {
         val len = (r.width * 0.08f).coerceIn(18f, 44f)
-        // Top-left
         canvas.drawLine(r.left, r.top, r.left + len, r.top, cornerTickPaint)
         canvas.drawLine(r.left, r.top, r.left, r.top + len, cornerTickPaint)
-        // Top-right
         canvas.drawLine(r.right, r.top, r.right - len, r.top, cornerTickPaint)
         canvas.drawLine(r.right, r.top, r.right, r.top + len, cornerTickPaint)
-        // Bottom-left
         canvas.drawLine(r.left, r.bottom, r.left + len, r.bottom, cornerTickPaint)
         canvas.drawLine(r.left, r.bottom, r.left, r.bottom - len, cornerTickPaint)
-        // Bottom-right
         canvas.drawLine(r.right, r.bottom, r.right - len, r.bottom, cornerTickPaint)
         canvas.drawLine(r.right, r.bottom, r.right, r.bottom - len, cornerTickPaint)
     }
@@ -183,7 +184,6 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
         val fillColor = if (geom.isPrimary) Color.parseColor("#22E584") else Color.parseColor("#38BDF8")
         val effectiveAlpha = if (geom.isPrimary) alphaInt else (alphaInt * 0.62f).toInt()
 
-        // Dark outer stroke keeps arrow crisp on both light and dark chess themes
         outlineShaftPaint.strokeWidth = shaftW + 6f
         outlineShaftPaint.alpha = (effectiveAlpha * 0.85f).toInt()
         canvas.drawLine(geom.startX, geom.startY, lineEndX, lineEndY, outlineShaftPaint)
@@ -193,7 +193,6 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
         shaftPaint.alpha = effectiveAlpha
         canvas.drawLine(geom.startX, geom.startY, lineEndX, lineEndY, shaftPaint)
 
-        // Start anchor dot
         startDotPaint.color = fillColor
         startDotPaint.alpha = effectiveAlpha
         canvas.drawCircle(geom.startX, geom.startY, shaftW * 0.75f, outlineShaftPaint.apply {
@@ -203,7 +202,6 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
         outlineShaftPaint.style = Paint.Style.STROKE
         canvas.drawCircle(geom.startX, geom.startY, shaftW * 0.56f, startDotPaint)
 
-        // Arrowhead triangle
         val baseCx = geom.endX - ux * headLen
         val baseCy = geom.endY - uy * headLen
         val perpX = -uy
@@ -220,7 +218,6 @@ class OverlayArrowCanvasView(context: Context) : View(context) {
         headPaint.alpha = effectiveAlpha
         canvas.drawPath(headPath, headPaint)
 
-        // Compact SAN pill on primary arrow destination edge
         if (geom.isPrimary && geom.label.isNotBlank()) {
             badgeTextPaint.textSize = (cell * 0.25f).coerceIn(22f, 34f)
             badgeTextPaint.alpha = effectiveAlpha

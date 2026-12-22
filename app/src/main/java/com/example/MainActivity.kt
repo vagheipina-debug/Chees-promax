@@ -103,6 +103,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        com.example.chess.analyzer.ScreenCaptureBridge.isSelfAppForeground = true
+    }
+
+    override fun onPause() {
+        com.example.chess.analyzer.ScreenCaptureBridge.isSelfAppForeground = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(

@@ -45,6 +45,8 @@ class ScreenCaptureService : Service() {
     private var lastFingerprint: Long? = null
     private var frameCount = 0L
     private var lastRawDetection: DetectedBoardResult? = null
+    private var realScreenWidth = 1080
+    private var realScreenHeight = 2400
     private val stabilityTracker = BoardStabilityTracker(requiredStableFrames = 2, confirmationTimeoutMs = 3_500L)
 
     private val timeoutCheckRunnable = object : Runnable {
@@ -266,11 +268,13 @@ class ScreenCaptureService : Service() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         @Suppress("DEPRECATION")
         wm.defaultDisplay.getRealMetrics(dm)
+        realScreenWidth = dm.widthPixels.coerceAtLeast(1)
+        realScreenHeight = dm.heightPixels.coerceAtLeast(1)
 
         // Downscale capture resolution to ~540px wide for fast CPU-friendly offline CV
-        val scale = (540f / dm.widthPixels.coerceAtLeast(1)).coerceAtMost(1f)
-        val capW = (dm.widthPixels * scale).toInt().coerceAtLeast(240)
-        val capH = (dm.heightPixels * scale).toInt().coerceAtLeast(320)
+        val scale = (540f / realScreenWidth.toFloat()).coerceAtMost(1f)
+        val capW = (realScreenWidth * scale).toInt().coerceAtLeast(240)
+        val capH = (realScreenHeight * scale).toInt().coerceAtLeast(320)
         val densityDpi = dm.densityDpi
 
         val reader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2)
@@ -314,6 +318,10 @@ class ScreenCaptureService : Service() {
             if (isPaused || (now - lastProcessedMs) < FRAME_THROTTLE_MS) {
                 return
             }
+            // Don't scan Chess Bot Arena's own preview board & arrows when user switches back
+            if (ScreenCaptureBridge.isSelfAppForeground) {
+                return
+            }
             lastProcessedMs = now
 
             val plane = image.planes[0]
@@ -334,9 +342,23 @@ class ScreenCaptureService : Service() {
                 rawBmp
             }
 
+            // Convert the floating controller panel's screen rect to cropped-bitmap coordinates
+            val maskRect = OverlayBridge.panelScreenRect?.let { pr ->
+                val sx = cropped.width.toFloat() / realScreenWidth.coerceAtLeast(1)
+                val sy = cropped.height.toFloat() / realScreenHeight.coerceAtLeast(1)
+                val pad = 4
+                BoardBounds(
+                    left = (pr.left * sx).toInt().coerceIn(0, cropped.width - 1) - pad,
+                    top = (pr.top * sy).toInt().coerceIn(0, cropped.height - 1) - pad,
+                    right = (pr.right * sx).toInt().coerceIn(0, cropped.width - 1) + pad,
+                    bottom = (pr.bottom * sy).toInt().coerceIn(0, cropped.height - 1) + pad
+                )
+            }
+
             val detection = ChessboardVisionDetector.analyzeBitmap(
                 bitmap = cropped,
-                lastFingerprint = null // Always compute fingerprint so stability tracker sees consecutive matches
+                lastFingerprint = null, // Always compute fingerprint so stability tracker sees consecutive matches
+                maskedRect = maskRect
             )
             if (!cropped.isRecycled) cropped.recycle()
 
