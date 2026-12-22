@@ -11,6 +11,7 @@ import com.example.chess.ai.MoveAnalyzer
 import com.example.chess.ai.MoveClassification
 import com.example.chess.ai.OpeningBook
 import com.example.chess.ai.SearchTelemetry
+import com.example.chess.analyzer.ScreenAnalyzerController
 import com.example.chess.audio.ChessSoundSynthesizer
 import com.example.chess.audio.ChessSoundType
 import com.example.chess.controller.HumanVsBotController
@@ -84,6 +85,11 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
         isSoundEnabled = { _uiState.value.settings.soundEnabled },
         isClaimDrawsEnabled = { _uiState.value.settings.claimThreefoldAndFifty },
         onMessage = ::showMessage
+    )
+
+    val screenAnalyzerController = ScreenAnalyzerController(
+        scope = viewModelScope,
+        context = application.applicationContext
     )
 
     init {
@@ -988,6 +994,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         playbackJob?.cancel()
         autoTournamentJob?.cancel()
+        screenAnalyzerController.cleanup()
         super.onCleared()
     }
 

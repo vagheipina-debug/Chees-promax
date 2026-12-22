@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Groups
@@ -87,6 +88,7 @@ import com.example.ui.screens.HistoryAndLeaderboardScreen
 import com.example.ui.screens.HomeMenuScreen
 import com.example.ui.screens.HumanVsBotScreen
 import com.example.ui.screens.MatchupSelectorSheet
+import com.example.ui.screens.ScreenAnalyzerScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TournamentScreen
 import com.example.ui.theme.ArenaColors
@@ -145,6 +147,7 @@ fun ChessArenaApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val humanVsBotState by viewModel.humanVsBotController.state.collectAsStateWithLifecycle()
     val friendsState by viewModel.localMultiplayerController.state.collectAsStateWithLifecycle()
+    val analyzerState by viewModel.screenAnalyzerController.state.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -172,6 +175,14 @@ fun ChessArenaApp(
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearSnackbar()
+        }
+    }
+
+    LaunchedEffect(analyzerState.snackbarMessage) {
+        val msg = analyzerState.snackbarMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.screenAnalyzerController.clearSnackbar()
         }
     }
 
@@ -213,6 +224,7 @@ fun ChessArenaApp(
                 soundEnabled = state.settings.soundEnabled,
                 isFullscreen = state.isFullscreen,
                 onNavigateHome = { viewModel.selectTab(ArenaTab.HOME) },
+                onOpenAnalyzer = { viewModel.selectTab(ArenaTab.SCREEN_ANALYZER) },
                 onToggleSound = viewModel::toggleSound,
                 onToggleFullscreen = viewModel::toggleFullscreen,
                 onOpenSettings = { viewModel.selectTab(ArenaTab.SETTINGS) }
@@ -388,6 +400,12 @@ fun ChessArenaApp(
                         )
                     }
 
+                    ArenaTab.SCREEN_ANALYZER -> ScreenAnalyzerScreen(
+                        state = analyzerState,
+                        controller = viewModel.screenAnalyzerController,
+                        onCopyText = { label, text -> copyToClipboard(label, text) }
+                    )
+
                     ArenaTab.SETTINGS -> SettingsScreen(
                         state = state,
                         onUpdateSettings = viewModel::updateSettings,
@@ -432,6 +450,7 @@ private fun ArenaTopBar(
     soundEnabled: Boolean,
     isFullscreen: Boolean,
     onNavigateHome: () -> Unit,
+    onOpenAnalyzer: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onOpenSettings: () -> Unit
@@ -450,6 +469,7 @@ private fun ArenaTopBar(
         ArenaTab.HUMAN_VS_BOT -> "Human vs Bot"
         ArenaTab.FRIENDS_MULTIPLAYER -> "Friends Offline"
         ArenaTab.TOURNAMENT -> "Tournament"
+        ArenaTab.SCREEN_ANALYZER -> "Screen Analyzer"
         ArenaTab.HISTORY -> "History & Ranks"
         ArenaTab.SETTINGS -> "Settings"
     }
@@ -522,6 +542,19 @@ private fun ArenaTopBar(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selectedTab == ArenaTab.HOME) {
+                IconButton(
+                    onClick = onOpenAnalyzer,
+                    modifier = Modifier.size(48.dp).testTag("top_analyzer_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CenterFocusStrong,
+                        contentDescription = "Open Screen Analyzer",
+                        tint = ArenaColors.ElectricGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             IconButton(
                 onClick = onToggleSound,
                 modifier = Modifier.size(48.dp).testTag("top_sound_toggle")

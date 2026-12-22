@@ -68,6 +68,12 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  packaging {
+    jniLibs {
+      // Required on Android 10+ (targetSdk >= 29) so ProcessBuilder can execute libstockfish.so
+      useLegacyPackaging = true
+    }
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files

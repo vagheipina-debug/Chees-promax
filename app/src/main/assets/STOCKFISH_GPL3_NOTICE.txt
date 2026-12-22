@@ -1,0 +1,45 @@
+Chess Bot Arena — Stockfish Engine Integration & GPL-3.0 Notice
+================================================================
+
+Target Engine: Stockfish 19 (official stable release tag: sf_19, Sept 5, 2026)
+Official Repository: https://github.com/official-stockfish/Stockfish
+Official Website: https://stockfishchess.org
+Default NNUE Network (SFNNv16): nn-1a298aa575a0.nnue
+License: GNU General Public License v3.0 (GPL-3.0)
+
+Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file in upstream repo).
+
+IMPORTANT PACKAGING STATUS:
+This repository contains the native Android UCI bridge, NNUE SHA-256 integrity verifier,
+device-aware resource controls, and GPL-3.0 notice. Precompiled native Stockfish binaries
+(libstockfish.so) and the NNUE network file (nn-1a298aa575a0.nnue) are NOT bundled inside
+this cloud build container (no Android NDK toolchain is installed in this environment).
+
+HOW TO BUNDLE OFFICIAL STOCKFISH 19 FOR ANDROID:
+1. Build official Stockfish tag `sf_19` from source using the Android NDK (arm64-v8a / armeabi-v7a)
+   with `-DCMAKE_SYSTEM_NAME=Android` or `make -j build ARCH=armv8 COMP=ndk`.
+   Keep the corresponding complete source code available per GPL-3.0 Section 6.
+2. Rename the compiled executable to `libstockfish.so` and place it in:
+     app/src/main/jniLibs/arm64-v8a/libstockfish.so
+   (`packaging.jniLibs.useLegacyPackaging = true` is already configured in app/build.gradle.kts
+   so Android extracts libstockfish.so to nativeLibraryDir with execute permission.)
+3. Place the matching official NNUE file in:
+     app/src/main/assets/nn-1a298aa575a0.nnue
+   On first launch, StockfishUciClient extracts it to app-private filesDir, verifies its
+   SHA-256 prefix against `1a298aa575a0`, and passes `setoption name EvalFile value <path>`.
+
+GPL-3.0 SUMMARY (FULL TEXT: https://www.gnu.org/licenses/gpl-3.0.txt):
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See the GNU General Public License for more details.
+
+If you distribute binaries containing Stockfish, you must:
+- Provide a copy of the GNU General Public License v3.0.
+- Preserve all original copyright and license notices.
+- Make the complete corresponding source code of Stockfish (including any modifications)
+  available under GPL-3.0.
+- Provide clear written notice of any modifications made to Stockfish source files.

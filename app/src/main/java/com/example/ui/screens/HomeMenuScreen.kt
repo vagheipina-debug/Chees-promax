@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -164,6 +165,15 @@ fun HomeMenuScreen(
                     icon = Icons.Filled.Groups,
                     accent = ArenaColors.TacticalBlue,
                     isActive = hasActiveFriendsMatch
+                ),
+                HomeCardSpec(
+                    tab = ArenaTab.SCREEN_ANALYZER,
+                    title = "Screen Analyzer",
+                    badge = "OFFLINE CV & EVAL",
+                    description = "Capture chessboards, import photos/FEN/PGN, review blunders, practice tactics & show animated arrows.",
+                    icon = Icons.Filled.CenterFocusStrong,
+                    accent = ArenaColors.ElectricGreen,
+                    isActive = false
                 ),
                 HomeCardSpec(
                     tab = ArenaTab.TOURNAMENT,
