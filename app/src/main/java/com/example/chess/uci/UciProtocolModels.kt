@@ -35,7 +35,9 @@ data class StockfishEngineSettings(
     val cpuThreads: Int = 2,
     val hashMb: Int = 32,
     val multiPvCount: Int = 3,
-    val infiniteAnalysis: Boolean = false
+    val infiniteAnalysis: Boolean = false,
+    val skillLevel: Int = 20,
+    val showWdl: Boolean = false
 )
 
 data class DeviceEngineProfile(
@@ -51,10 +53,13 @@ data class DeviceEngineProfile(
 )
 
 object DeviceEngineDefaults {
-    const val TARGET_STOCKFISH_VERSION = "Stockfish 19 (sf_19)"
+    const val TARGET_STOCKFISH_VERSION = "Stockfish (master aa293168)"
+    const val SOURCE_COMMIT_SHA = "aa2931684e53f1d165726dcdf1a70c9f2a26c351"
+    const val RECOMMENDED_NDK_VERSION = "30.0.16248370"
     const val DEFAULT_BINARY_NAME = "libstockfish.so"
-    const val DEFAULT_NNUE_FILENAME = "nn-1a298aa575a0.nnue"
-    const val DEFAULT_NNUE_SHA256_PREFIX = "1a298aa575a0"
+    const val CUSTOM_DIR_NAME = "stockfish_custom"
+    const val DEFAULT_NNUE_FILENAME = "nn-c4ea7c94357a.nnue"
+    const val DEFAULT_NNUE_SHA256_PREFIX = "c4ea7c94357a"
 
     /**
      * Pure helper for computing conservative thermal/battery-aware defaults.
@@ -108,7 +113,8 @@ object DeviceEngineDefaults {
         thinkingTimeMs = settings.thinkingTimeMs.coerceIn(100L, 15_000L),
         cpuThreads = settings.cpuThreads.coerceIn(1, profile.maxSafeThreads),
         hashMb = settings.hashMb.coerceIn(8, profile.maxSafeHashMb),
-        multiPvCount = settings.multiPvCount.coerceIn(1, 5)
+        multiPvCount = settings.multiPvCount.coerceIn(1, 5),
+        skillLevel = settings.skillLevel.coerceIn(0, 20)
     )
 }
 

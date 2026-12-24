@@ -47,6 +47,8 @@ import com.example.chess.engine.PieceCode
 import com.example.chess.engine.PieceColor
 import com.example.ui.board.drawChessPiece
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.comicPanel
+import com.example.ui.visualizer.ComicColors
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -101,16 +103,20 @@ fun ScreenAnalyzerBoard(
     }
 
     val bestArrow = arrows.firstOrNull { it.type == ArrowType.BEST } ?: arrows.firstOrNull()
-    val lightSq = Color(0xFFCAD6CE)
-    val darkSq = Color(0xFF3E6352)
+    val lightSq = ComicColors.SquareLight
+    val darkSq = ComicColors.SquareDark
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(2.dp, ArenaColors.ElectricGreen.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 3.dp,
+                shadowOffset = 4.dp
+            )
     ) {
         Canvas(
             modifier = Modifier
@@ -163,7 +169,7 @@ fun ScreenAnalyzerBoard(
                         val c = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                listOf(Color(0xEEEF4444), Color(0x66EF4444), Color.Transparent),
+                                listOf(ComicColors.CheckGlow.copy(alpha = 0.94f), ComicColors.CheckGlow.copy(alpha = 0.42f), Color.Transparent),
                                 center = c,
                                 radius = sqSize * 0.72f
                             ),
@@ -300,8 +306,8 @@ private fun DrawScope.drawAnimatedAnalysisArrow(
     val angle = atan2(dy, dx)
     val isBest = arrow.type == ArrowType.BEST
     val color = when (arrow.type) {
-        ArrowType.BEST -> ArenaColors.ElectricGreen
-        ArrowType.TACTICAL -> ArenaColors.GoldAccent
+        ArrowType.BEST -> ArenaColors.TacticalCyan
+        ArrowType.TACTICAL -> ArenaColors.ElectricGreen
         ArrowType.THREAT -> ArenaColors.DangerRed
         ArrowType.ALTERNATIVE -> ArenaColors.TacticalBlue
     }
@@ -321,7 +327,7 @@ private fun DrawScope.drawAnimatedAnalysisArrow(
 
     if (isBest) {
         drawLine(
-            color = ArenaColors.GoldAccent.copy(alpha = 0.28f * pulse),
+            color = ArenaColors.ElectricGreen.copy(alpha = 0.30f * pulse),
             start = Offset(sx, sy),
             end = shaftEnd,
             strokeWidth = shaftW * 2.0f,
@@ -330,10 +336,10 @@ private fun DrawScope.drawAnimatedAnalysisArrow(
     }
 
     drawLine(
-        color = Color(0xCC0B101A),
+        color = ArenaColors.InkOutline.copy(alpha = 0.90f),
         start = Offset(sx, sy),
         end = shaftEnd,
-        strokeWidth = shaftW * 1.28f,
+        strokeWidth = shaftW * 1.38f,
         cap = StrokeCap.Round
     )
     drawLine(
@@ -356,6 +362,6 @@ private fun DrawScope.drawAnimatedAnalysisArrow(
         lineTo(base.x - perpX * headHalfW * p, base.y - perpY * headHalfW * p)
         close()
     }
-    drawPath(head, Color(0xCC0B101A), style = Stroke(width = 4f, join = StrokeJoin.Round))
+    drawPath(head, ArenaColors.InkOutline.copy(alpha = 0.90f), style = Stroke(width = 5f, join = StrokeJoin.Round))
     drawPath(head, color.copy(alpha = alpha))
 }

@@ -43,6 +43,7 @@ import com.example.chess.engine.ChessRules
 import com.example.ui.board.InteractiveEvalGraph
 import com.example.ui.theme.ArenaColors
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
 import com.example.viewmodel.ArenaAnalysisTab
 import com.example.viewmodel.ArenaUiState
 import com.example.viewmodel.MoveRecord
@@ -63,9 +64,13 @@ fun ArenaAnalysisHub(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.5.dp
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -355,7 +360,7 @@ private fun MoveSanCell(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF07101A),
+                color = ArenaColors.TextOnAccent,
                 maxLines = 1
             )
         }
@@ -549,9 +554,13 @@ private fun SideStatsCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(ArenaColors.BgDeepNavy)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(10.dp))
+            .comicPanel(
+                background = ArenaColors.BgDeepNavy,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 10.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 2.5.dp
+            )
             .padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

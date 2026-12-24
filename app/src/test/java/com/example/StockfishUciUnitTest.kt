@@ -122,10 +122,10 @@ class StockfishUciUnitTest {
     fun nnueVerifierAcceptsMatchingSha256AndRejectsMissingOrCorrupt() {
         val tmpDir = java.nio.file.Files.createTempDirectory("nnue_test_").toFile()
         try {
-            val missing = File(tmpDir, "nn-1a298aa575a0.nnue")
+            val missing = File(tmpDir, "nn-c4ea7c94357a.nnue")
             assertFalse(NnueIntegrityVerifier.verifyFile(missing).isValid)
 
-            val tiny = File(tmpDir, "nn-1a298aa575a0.nnue").apply { writeBytes(ByteArray(32)) }
+            val tiny = File(tmpDir, "nn-c4ea7c94357a.nnue").apply { writeBytes(ByteArray(32)) }
             assertFalse(NnueIntegrityVerifier.verifyFile(tiny).isValid)
 
             val payload = ByteArray(4096) { (it % 251).toByte() }
@@ -175,16 +175,18 @@ class StockfishUciUnitTest {
                     responder = { cmd, out ->
                         when {
                             cmd == "uci" -> {
-                                out.add("id name Stockfish 19")
+                                out.add("id name Stockfish dev-aa293168")
                                 out.add("id author the Stockfish developers")
                                 out.add("option name Threads type spin default 1 min 1 max 1024")
                                 out.add("option name Hash type spin default 16 min 1 max 33554432")
                                 out.add("option name MultiPV type spin default 1 min 1 max 500")
-                                out.add("option name EvalFile type string default nn-1a298aa575a0.nnue")
+                                out.add("option name Skill Level type spin default 20 min 0 max 20")
+                                out.add("option name UCI_ShowWDL type check default false")
+                                out.add("option name EvalFile type string default nn-c4ea7c94357a.nnue")
                                 out.add("uciok")
                             }
                             cmd == "isready" -> {
-                                out.add("info string NNUE evaluation using nn-1a298aa575a0.nnue enabled")
+                                out.add("info string NNUE evaluation using nn-c4ea7c94357a.nnue enabled")
                                 out.add("readyok")
                             }
                             cmd.startsWith("go ") -> {
@@ -204,8 +206,10 @@ class StockfishUciUnitTest {
             val settings = StockfishEngineSettings(analysisDepth = 12, cpuThreads = 2, hashMb = 32, multiPvCount = 2)
             val init = client.initialize(dummyBin, null, settings)
             assertTrue("Expected UCI handshake success", init.isSuccess)
-            assertEquals("Stockfish 19", init.getOrThrow().idName)
+            assertEquals("Stockfish dev-aa293168", init.getOrThrow().idName)
             assertTrue(init.getOrThrow().nnueLoadedConfirmed)
+            assertTrue(activeTransport!!.sentCommands.contains("setoption name Skill Level value 20"))
+            assertTrue(activeTransport!!.sentCommands.contains("setoption name UCI_ShowWDL value false"))
 
             val res1 = client.analyzeFen(ChessRules.INITIAL_FEN, settings) {}
             assertTrue(res1.isSuccess)
@@ -231,5 +235,18 @@ class StockfishUciUnitTest {
         } finally {
             dummyBin.delete()
         }
+    }
+
+    @Test
+    fun theDipanshuBotProfileConfiguredForApex3000PlusAndStockfish() {
+        val dipanshu = com.example.chess.ai.BotCatalog.THE_DIPANSHU
+        assertEquals("The Dipanshu", dipanshu.name)
+        assertTrue(dipanshu.estimatedElo >= 3000)
+        assertTrue(dipanshu.useExternalStockfish)
+        assertEquals(0.0, dipanshu.blunderChance, 0.0)
+        assertTrue(com.example.chess.ai.BotCatalog.all.contains(dipanshu))
+        assertEquals(dipanshu, com.example.chess.ai.BotCatalog.byId(com.example.chess.ai.BotId.THE_DIPANSHU))
+        assertEquals("nn-c4ea7c94357a.nnue", DeviceEngineDefaults.DEFAULT_NNUE_FILENAME)
+        assertEquals("c4ea7c94357a", DeviceEngineDefaults.DEFAULT_NNUE_SHA256_PREFIX)
     }
 }

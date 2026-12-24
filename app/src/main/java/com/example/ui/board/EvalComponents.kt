@@ -46,6 +46,8 @@ import com.example.chess.ai.MoveAnalyzer
 import com.example.chess.ai.MoveClassification
 import com.example.ui.theme.ArenaColors
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
+import com.example.ui.visualizer.ComicColors
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
@@ -76,16 +78,20 @@ fun AnimatedEvalBar(
     val whiteWinning = (mateInMovesWhite != null && mateInMovesWhite >= 0) ||
         (mateInMovesWhite == null && scoreWhiteCp >= 0)
 
-    val topFillColor = if (flipped) Color(0xFFF1F5F9) else Color(0xFF172033)
-    val bottomFillColor = if (flipped) Color(0xFF172033) else Color(0xFFF1F5F9)
+    val topFillColor = if (flipped) ComicColors.SquareLight else ComicColors.BlackPieceShade
+    val bottomFillColor = if (flipped) ComicColors.BlackPieceShade else ComicColors.SquareLight
     val topWeight = if (flipped) whiteShare else (1f - whiteShare)
 
     Box(
         modifier = modifier
             .width(26.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(bottomFillColor)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(8.dp))
+            .comicPanel(
+                background = bottomFillColor,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 8.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 2.5.dp
+            )
             .testTag("live_eval_bar")
             .semantics { contentDescription = "Live evaluation bar: $evalText" }
     ) {
@@ -102,14 +108,14 @@ fun AnimatedEvalBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.5.dp)
-                .background(ArenaColors.ElectricGreen.copy(alpha = 0.7f))
+                .height(2.dp)
+                .background(ArenaColors.ElectricGreen)
                 .align(Alignment.Center)
         )
 
         // Evaluation text positioned on the winning side
         val labelAtTop = (whiteWinning && flipped) || (!whiteWinning && !flipped)
-        val labelColor = if (whiteWinning) Color(0xFF0B101A) else Color(0xFFF1F5F9)
+        val labelColor = if (whiteWinning) ArenaColors.TextOnAccent else ArenaColors.TextPrimary
         Text(
             text = evalText,
             fontFamily = JetBrainsMonoFontFamily,
@@ -145,9 +151,13 @@ fun InteractiveEvalGraph(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.dp
+            )
             .padding(10.dp)
             .testTag("evaluation_graph")
     ) {
@@ -229,17 +239,17 @@ fun InteractiveEvalGraph(
                     path = fillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            ArenaColors.ElectricGreen.copy(alpha = 0.28f),
+                            ArenaColors.TacticalCyan.copy(alpha = 0.32f),
                             Color.Transparent,
-                            ArenaColors.DangerRed.copy(alpha = 0.22f)
+                            ArenaColors.DangerRed.copy(alpha = 0.28f)
                         )
                     )
                 )
 
                 drawPath(
                     path = linePath,
-                    color = ArenaColors.ElectricGreen,
-                    style = Stroke(width = 2.6f, cap = StrokeCap.Round)
+                    color = ArenaColors.TacticalCyan,
+                    style = Stroke(width = 3.0f, cap = StrokeCap.Round)
                 )
 
                 // Key event dots (Brilliant, Mistake, Blunder, Checkmate)
@@ -287,8 +297,9 @@ fun BotAvatarEmblem(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(accent.copy(alpha = 0.16f))
-            .border(1.5.dp, accent.copy(alpha = 0.75f), CircleShape)
+            .background(accent.copy(alpha = 0.22f))
+            .border(2.dp, ArenaColors.InkOutline, CircleShape)
+            .border(3.5.dp, accent.copy(alpha = 0.65f), CircleShape)
     ) {
         Canvas(modifier = Modifier.size(size * 0.62f)) {
             val w = this.size.width
@@ -357,6 +368,23 @@ fun BotAvatarEmblem(
                         close()
                     }
                     drawPath(p, accent)
+                }
+                BotId.THE_DIPANSHU -> {
+                    // Apex Crowned Diamond Star (3000+ Elo boss emblem)
+                    val outer = Path().apply {
+                        moveTo(w * 0.50f, h * 0.04f)
+                        lineTo(w * 0.64f, h * 0.36f)
+                        lineTo(w * 0.96f, h * 0.50f)
+                        lineTo(w * 0.64f, h * 0.64f)
+                        lineTo(w * 0.50f, h * 0.96f)
+                        lineTo(w * 0.36f, h * 0.64f)
+                        lineTo(w * 0.04f, h * 0.50f)
+                        lineTo(w * 0.36f, h * 0.36f)
+                        close()
+                    }
+                    drawPath(outer, accent)
+                    drawPath(outer, ArenaColors.InkOutline, style = Stroke(width = w * 0.07f))
+                    drawCircle(ArenaColors.InkOutline, radius = w * 0.14f, center = Offset(w * 0.5f, h * 0.5f))
                 }
             }
         }

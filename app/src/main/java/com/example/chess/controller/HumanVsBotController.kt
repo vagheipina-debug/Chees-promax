@@ -50,7 +50,8 @@ enum class DifficultyPreset(
     EASY("Easy", "Tactician • ~1300 Est.", BotId.TACTICIAN, 200L),
     MEDIUM("Medium", "Positional Fortress • ~1500 Est.", BotId.FORTRESS, 280L),
     HARD("Hard", "Speed Demon • ~1700 Est.", BotId.SPEED_DEMON, 360L),
-    EXPERT("Expert", "Grandmaster Engine • ~2000+ Target", BotId.GRANDMASTER, 520L);
+    EXPERT("Expert", "Grandmaster Engine • ~2000+ Target", BotId.GRANDMASTER, 520L),
+    DIPANSHU("Dipanshu", "The Dipanshu • 3000+ Elo", BotId.THE_DIPANSHU, 850L);
 
     companion object {
         fun forBot(botId: BotId): DifficultyPreset =
@@ -137,7 +138,8 @@ class HumanVsBotController(
     private val soundSynth: ChessSoundSynthesizer?,
     private val isSoundEnabled: () -> Boolean,
     private val isClaimDrawsEnabled: () -> Boolean,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    private val externalMoveProvider: (suspend (ChessPosition, Long) -> com.example.chess.ai.BotSearchResult?)? = null
 ) {
     private val botEngine = ChessSearchEngine()
     private val analysisEngine = ChessSearchEngine()
@@ -414,7 +416,12 @@ class HumanVsBotController(
 
                     val bundle = withContext(Dispatchers.Default) {
                         val pre = analysisEngine.analyzePositionMultiPv(posBefore, maxDepth = 2, timeBudgetMs = 75L, multiPvCount = 3)
-                        val pick = botEngine.selectBotMove(
+                        val externalPick = if (bot.useExternalStockfish && externalMoveProvider != null) {
+                            runCatching { externalMoveProvider.invoke(posBefore, budget) }.getOrNull()
+                        } else {
+                            null
+                        }
+                        val pick = externalPick ?: botEngine.selectBotMove(
                             pos = posBefore,
                             profile = bot,
                             moveHistoryUci = histBefore,

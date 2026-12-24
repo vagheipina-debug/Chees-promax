@@ -29,6 +29,7 @@ enum class ArenaTab(val label: String) {
     FRIENDS_MULTIPLAYER("Friends"),
     TOURNAMENT("Cup"),
     SCREEN_ANALYZER("Analyzer"),
+    GEMINI_COACH("AI Coach"),
     HISTORY("History"),
     SETTINGS("Settings")
 }

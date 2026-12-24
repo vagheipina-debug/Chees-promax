@@ -23,6 +23,14 @@ enum class BoardTheme(
     val lastMoveToHex: Long,
     val borderHex: Long
 ) {
+    COMIC_PERIWINKLE(
+        displayName = "Comic Periwinkle",
+        lightSquareHex = 0xFFF0F0F8,
+        darkSquareHex = 0xFF7B7EB8,
+        lastMoveFromHex = 0x88FFE629,
+        lastMoveToHex = 0xAAFFE629,
+        borderHex = 0xFF0B0A1A
+    ),
     DARK_SLATE_GREEN(
         displayName = "Dark Slate & Green",
         lightSquareHex = 0xFF334155,
@@ -66,7 +74,7 @@ enum class SpeedPreset(val label: String, val tag: String, val delayFactor: Doub
 }
 
 data class ArenaSettings(
-    val boardTheme: BoardTheme = BoardTheme.DARK_SLATE_GREEN,
+    val boardTheme: BoardTheme = BoardTheme.COMIC_PERIWINKLE,
     val soundEnabled: Boolean = true,
     val animationsEnabled: Boolean = true,
     val showCoordinates: Boolean = true,
@@ -102,7 +110,7 @@ class ArenaPreferences(private val context: Context) {
             ArenaSettings(
                 boardTheme = p[Keys.BOARD_THEME]?.let { name ->
                     BoardTheme.entries.firstOrNull { it.name == name }
-                } ?: BoardTheme.DARK_SLATE_GREEN,
+                } ?: BoardTheme.COMIC_PERIWINKLE,
                 soundEnabled = p[Keys.SOUND_ENABLED] ?: true,
                 animationsEnabled = p[Keys.ANIMATIONS_ENABLED] ?: true,
                 showCoordinates = p[Keys.SHOW_COORDINATES] ?: true,
@@ -124,7 +132,7 @@ class ArenaPreferences(private val context: Context) {
             context.arenaDataStore.edit { prefs ->
                 val cur = ArenaSettings(
                     boardTheme = prefs[Keys.BOARD_THEME]?.let { n -> BoardTheme.entries.firstOrNull { it.name == n } }
-                        ?: BoardTheme.DARK_SLATE_GREEN,
+                        ?: BoardTheme.COMIC_PERIWINKLE,
                     soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
                     animationsEnabled = prefs[Keys.ANIMATIONS_ENABLED] ?: true,
                     showCoordinates = prefs[Keys.SHOW_COORDINATES] ?: true,

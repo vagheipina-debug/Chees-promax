@@ -48,6 +48,7 @@ import com.example.chess.engine.PieceColor
 import com.example.ui.board.BotAvatarEmblem
 import com.example.ui.theme.ArenaColors
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
 import com.example.viewmodel.ArenaUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +114,7 @@ fun MatchupSelectorSheet(
                     onClick = { onApplyMatchup(selectedWhite, selectedBlack, true) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ArenaColors.ElectricGreen,
-                        contentColor = Color(0xFF07101A)
+                        contentColor = ArenaColors.TextOnAccent
                     ),
                     modifier = Modifier.weight(1.3f).height(48.dp).testTag("quick_match_start_button")
                 ) {
@@ -233,9 +234,13 @@ fun GameEndResultDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.5.dp, ArenaColors.ElectricGreen.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 18.dp,
+                    borderWidth = 3.dp,
+                    shadowOffset = 5.dp
+                )
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
                 .testTag("game_end_result_dialog"),
@@ -334,7 +339,7 @@ fun GameEndResultDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onRematch,
-                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                     modifier = Modifier.weight(1f).height(46.dp).testTag("end_rematch_button")
                 ) { Text("REMATCH", style = MaterialTheme.typography.labelLarge) }
 
@@ -373,9 +378,13 @@ private fun EndBotSummaryBox(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(ArenaColors.BgDeepNavy)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(10.dp))
+            .comicPanel(
+                background = ArenaColors.BgDeepNavy,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 10.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 2.5.dp
+            )
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

@@ -81,7 +81,9 @@ import com.example.ui.board.BotAvatarEmblem
 import com.example.ui.board.PromotionPickerDialog
 import com.example.ui.board.SharedChessboard
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
 
 @Composable
 fun HumanVsBotScreen(
@@ -223,9 +225,13 @@ fun HumanVsBotScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ArenaColors.SurfaceDark)
-                    .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(16.dp))
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = ArenaColors.InkOutline,
+                        cornerRadius = 16.dp,
+                        borderWidth = 3.dp,
+                        shadowOffset = 4.dp
+                    )
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -236,7 +242,7 @@ fun HumanVsBotScreen(
                 )
                 Button(
                     onClick = { showAssistanceDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                     modifier = Modifier.fillMaxWidth().height(44.dp)
                 ) { Text("DONE", style = MaterialTheme.typography.labelLarge) }
             }
@@ -272,9 +278,13 @@ fun HumanVsBotScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ArenaColors.SurfaceDark)
-                    .border(1.5.dp, ArenaColors.TacticalCyan.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = ArenaColors.InkOutline,
+                        cornerRadius = 18.dp,
+                        borderWidth = 3.dp,
+                        shadowOffset = 5.dp
+                    )
                     .padding(16.dp)
                     .testTag("hvb_end_dialog"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -305,7 +315,7 @@ fun HumanVsBotScreen(
                 }
                 Button(
                     onClick = onAnalyzeCompleted,
-                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.TacticalCyan, contentColor = Color(0xFF041A22)),
+                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.TacticalCyan, contentColor = ArenaColors.TextOnAccent),
                     modifier = Modifier.fillMaxWidth().height(46.dp).testTag("hvb_analyze_game_button")
                 ) {
                     Icon(Icons.Filled.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -315,7 +325,7 @@ fun HumanVsBotScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onRestart,
-                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                         modifier = Modifier.weight(1f).height(44.dp)
                     ) { Text("REMATCH", style = MaterialTheme.typography.labelLarge) }
                     OutlinedButton(
@@ -360,13 +370,17 @@ private fun HumanVsBotSetupView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 14.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.5.dp
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("DIFFICULTY PRESET", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+            ComicSectionHeader(title = "DIFFICULTY PRESET", accent = ArenaColors.TacticalCyan)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -377,7 +391,7 @@ private fun HumanVsBotSetupView(
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (selected) ArenaColors.ElectricGreen.copy(alpha = 0.2f) else ArenaColors.BgDeepNavy)
-                            .border(1.dp, if (selected) ArenaColors.ElectricGreen else ArenaColors.BorderHairline, RoundedCornerShape(9.dp))
+                            .border(1.5.dp, if (selected) ArenaColors.ElectricGreen else ArenaColors.InkOutline, RoundedCornerShape(9.dp))
                             .clickable { onSelectDifficulty(diff) }
                             .padding(horizontal = 12.dp, vertical = 9.dp)
                             .testTag("hvb_diff_${diff.name.lowercase()}")
@@ -398,13 +412,17 @@ private fun HumanVsBotSetupView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 14.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.5.dp
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("SELECT AI OPPONENT", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+            ComicSectionHeader(title = "SELECT AI OPPONENT", accent = ArenaColors.TacticalCyan)
             BotCatalog.all.forEach { bot ->
                 val selected = state.selectedBot.id == bot.id
                 val accent = Color(bot.accentHex)
@@ -413,7 +431,7 @@ private fun HumanVsBotSetupView(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) accent.copy(alpha = 0.14f) else ArenaColors.BgDeepNavy)
-                        .border(1.dp, if (selected) accent else ArenaColors.BorderHairline, RoundedCornerShape(10.dp))
+                        .border(1.5.dp, if (selected) accent else ArenaColors.InkOutline, RoundedCornerShape(10.dp))
                         .clickable { onSelectBot(bot.id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -438,13 +456,17 @@ private fun HumanVsBotSetupView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 14.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.5.dp
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("PLAY AS", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+            ComicSectionHeader(title = "PLAY AS", accent = ArenaColors.TacticalCyan)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ColorPreference.entries.forEach { pref ->
                     val selected = state.colorPreference == pref
@@ -455,7 +477,7 @@ private fun HumanVsBotSetupView(
                             .height(44.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) ArenaColors.TacticalCyan.copy(alpha = 0.2f) else ArenaColors.BgDeepNavy)
-                            .border(1.dp, if (selected) ArenaColors.TacticalCyan else ArenaColors.BorderHairline, RoundedCornerShape(10.dp))
+                            .border(1.5.dp, if (selected) ArenaColors.TacticalCyan else ArenaColors.InkOutline, RoundedCornerShape(10.dp))
                             .clickable { onSelectColor(pref) }
                             .testTag("hvb_color_${pref.name.lowercase()}")
                     ) {
@@ -473,19 +495,23 @@ private fun HumanVsBotSetupView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 14.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.5.dp
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("OPTIONAL LEARNING ASSISTANCE", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+            ComicSectionHeader(title = "OPTIONAL LEARNING ASSISTANCE", accent = ArenaColors.TacticalCyan)
             AssistanceTogglesBlock(assistance = state.assistance, onUpdate = onUpdateAssistance)
         }
 
         Button(
             onClick = onStartNewGame,
-            colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+            colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("hvb_start_new_game_button")
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -519,7 +545,7 @@ private fun AssistanceRow(label: String, checked: Boolean, onChange: (Boolean) -
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF07101A), checkedTrackColor = ArenaColors.ElectricGreen)
+            colors = SwitchDefaults.colors(checkedThumbColor = ArenaColors.TextOnAccent, checkedTrackColor = ArenaColors.ElectricGreen)
         )
     }
 }
@@ -617,9 +643,13 @@ private fun PlayerStripRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, if (isActiveTurn) ArenaColors.ElectricGreen.copy(alpha = 0.75f) else ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+            .comicPanel(
+                background = if (isActiveTurn) ArenaColors.SurfaceElevated else ArenaColors.SurfaceDark,
+                borderColor = if (isActiveTurn) ArenaColors.ElectricGreen else ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 3.dp
+            )
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -633,7 +663,7 @@ private fun PlayerStripRow(
                     .size(32.dp)
                     .clip(CircleShape)
                     .background(ArenaColors.TacticalCyan.copy(alpha = 0.2f))
-                    .border(1.5.dp, ArenaColors.TacticalCyan, CircleShape)
+                    .border(2.dp, ArenaColors.InkOutline, CircleShape)
             ) {
                 Text("YOU", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
             }
@@ -642,10 +672,10 @@ private fun PlayerStripRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(9.dp)
                         .clip(CircleShape)
-                        .background(if (color == PieceColor.WHITE) Color(0xFFF8FAFC) else Color(0xFF334155))
-                        .border(1.dp, ArenaColors.TextSecondary, CircleShape)
+                        .background(if (color == PieceColor.WHITE) Color(0xFFF2FBFF) else Color(0xFF242D4C))
+                        .border(1.5.dp, ArenaColors.InkOutline, CircleShape)
                 )
                 Text(name, style = MaterialTheme.typography.titleSmall, color = ArenaColors.TextPrimary)
                 if (isThinking) {
@@ -710,9 +740,13 @@ private fun HumanVsBotSidePanels(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 12.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.dp
+                )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -736,7 +770,7 @@ private fun HumanVsBotSidePanels(
             }
             Text(state.displayedCommentary, style = MaterialTheme.typography.bodySmall, color = ArenaColors.TextPrimary)
             state.opening?.let { op ->
-                Text("${op.eco} • ${op.name}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD4A373))
+                Text("${op.eco} • ${op.name}", style = MaterialTheme.typography.labelSmall, color = ArenaColors.GoldAccent)
             }
         }
     }
@@ -745,9 +779,13 @@ private fun HumanVsBotSidePanels(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.5.dp
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -765,7 +803,7 @@ private fun HumanVsBotSidePanels(
             Button(
                 onClick = onHint,
                 enabled = state.isHumanTurn && !state.isAiThinking && state.assistance.showBestMoveHint,
-                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).height(46.dp).testTag("hvb_hint_button")
             ) {
@@ -850,9 +888,13 @@ internal fun CompactMoveReviewCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.dp
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

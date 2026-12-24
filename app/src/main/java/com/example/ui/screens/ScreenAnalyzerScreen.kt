@@ -91,7 +91,9 @@ import com.example.chess.analyzer.ScreenCaptureService
 import com.example.chess.engine.PieceCode
 import com.example.chess.engine.PieceColor
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
 
 @Composable
 fun ScreenAnalyzerScreen(
@@ -161,6 +163,18 @@ fun ScreenAnalyzerScreen(
         mediaProjectionLauncher.launch(mpm.createScreenCaptureIntent())
     }
 
+    val importBinaryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) controller.importStockfishBinary(uri)
+    }
+
+    val importNnueLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) controller.importNnueFile(uri)
+    }
+
     fun requestScreenCaptureStart() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -189,12 +203,12 @@ fun ScreenAnalyzerScreen(
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) ArenaColors.ElectricGreen else ArenaColors.SurfaceDark)
-                        .border(
-                            1.dp,
-                            if (selected) ArenaColors.ElectricGreen else ArenaColors.BorderHairline,
-                            RoundedCornerShape(10.dp)
+                        .comicPanel(
+                            background = if (selected) ArenaColors.ElectricGreen else ArenaColors.SurfaceDark,
+                            borderColor = ArenaColors.InkOutline,
+                            cornerRadius = 10.dp,
+                            borderWidth = 2.dp,
+                            shadowOffset = 2.dp
                         )
                         .clickable { controller.setMode(mode) }
                         .padding(horizontal = 13.dp, vertical = 9.dp)
@@ -203,7 +217,7 @@ fun ScreenAnalyzerScreen(
                     Text(
                         text = mode.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) Color(0xFF071510) else ArenaColors.TextPrimary,
+                        color = if (selected) ArenaColors.TextOnAccent else ArenaColors.TextPrimary,
                         maxLines = 1
                     )
                 }
@@ -353,6 +367,8 @@ fun ScreenAnalyzerScreen(
             onStopAnalysis = controller::stopAnalysis,
             onClearAnalysis = controller::clearAnalysis,
             onRestartProbe = { controller.probeAndRestartEngine(autoAnalyzeAfter = true) },
+            onImportBinary = { importBinaryLauncher.launch(arrayOf("*/*")) },
+            onImportNnue = { importNnueLauncher.launch(arrayOf("*/*")) },
             onOpenGplDialog = { controller.setShowGplLicenseDialog(true) }
         )
 
@@ -377,12 +393,12 @@ private fun FairPlayGuardCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) Color(0xFF2B220B) else ArenaColors.SurfaceDark)
-            .border(
-                1.dp,
-                if (enabled) ArenaColors.GoldAccent else ArenaColors.BorderHairline,
-                RoundedCornerShape(12.dp)
+            .comicPanel(
+                background = if (enabled) Color(0xFF2B220B) else ArenaColors.SurfaceDark,
+                borderColor = if (enabled) ArenaColors.GoldAccent else ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 3.dp
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -424,7 +440,7 @@ private fun FairPlayGuardCard(
                 checked = enabled,
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF0A0F14),
+                    checkedThumbColor = ArenaColors.TextOnAccent,
                     checkedTrackColor = ArenaColors.GoldAccent
                 ),
                 modifier = Modifier.testTag("analyzer_fair_play_switch")
@@ -478,9 +494,11 @@ private fun LiveCaptureControlCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -523,7 +541,7 @@ private fun LiveCaptureControlCard(
                 CaptureServiceStatus.CAPTURING -> {
                     Button(
                         onClick = onPauseCapture,
-                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.GoldAccent, contentColor = Color(0xFF0A0F14)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.GoldAccent, contentColor = ArenaColors.TextOnAccent),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("capture_pause_btn")
                     ) {
                         Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -549,7 +567,7 @@ private fun LiveCaptureControlCard(
                 CaptureServiceStatus.PAUSED -> {
                     Button(
                         onClick = onResumeCapture,
-                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF071510)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("capture_resume_btn")
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -569,7 +587,7 @@ private fun LiveCaptureControlCard(
                 else -> {
                     Button(
                         onClick = onStartCapture,
-                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF071510)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("capture_start_btn")
                     ) {
                         Icon(Icons.Filled.ScreenShare, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -614,12 +632,10 @@ private fun OverlayControllerCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(
-                1.dp,
-                if (state.overlayActive) ArenaColors.ElectricGreen.copy(alpha = 0.55f) else ArenaColors.BorderHairline,
-                RoundedCornerShape(14.dp)
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = if (state.overlayActive) ArenaColors.ElectricGreen else ArenaColors.InkOutline,
+                cornerRadius = 14.dp
             )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -660,7 +676,7 @@ private fun OverlayControllerCard(
                     state.overlayActive -> ArenaColors.DangerRed
                     else -> ArenaColors.ElectricGreen
                 },
-                contentColor = if (state.overlayActive) Color.White else Color(0xFF071510)
+                contentColor = if (state.overlayActive) Color.White else ArenaColors.TextOnAccent
             ),
             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("capture_overlay_btn")
         ) {
@@ -695,7 +711,7 @@ private fun OverlayControllerCard(
                 checked = state.overlayArrowEnabled,
                 onCheckedChange = { onToggleArrow() },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF071510),
+                    checkedThumbColor = ArenaColors.TextOnAccent,
                     checkedTrackColor = ArenaColors.ElectricGreen
                 ),
                 modifier = Modifier.testTag("overlay_arrow_switch")
@@ -719,8 +735,8 @@ private fun OverlayControllerCard(
                 checked = state.overlayShowBoardBox,
                 onCheckedChange = { onToggleBoardBox() },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF071510),
-                    checkedTrackColor = Color(0xFF38BDF8)
+                    checkedThumbColor = ArenaColors.TextOnAccent,
+                    checkedTrackColor = ArenaColors.TacticalCyan
                 ),
                 modifier = Modifier.testTag("overlay_box_switch")
             )
@@ -767,9 +783,11 @@ private fun PositionImportCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -790,7 +808,7 @@ private fun PositionImportCard(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onApplyFen,
-                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF071510)),
+                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                 modifier = Modifier.weight(1f).height(48.dp).testTag("analyzer_apply_fen")
             ) {
                 Text("Analyze FEN")
@@ -831,9 +849,13 @@ private fun ManualCorrectionPalette(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ArenaColors.SurfaceElevated)
-            .border(1.dp, ArenaColors.GoldAccent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceElevated,
+                borderColor = ArenaColors.GoldAccent,
+                cornerRadius = 12.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 3.dp
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -879,9 +901,11 @@ private fun PracticeModeCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.GoldAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.GoldAccent,
+                cornerRadius = 14.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -912,8 +936,8 @@ private fun PracticeModeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (fb.isBest) Color(0xFF0E2C20) else Color(0xFF331B1E))
-                    .border(1.dp, if (fb.isBest) ArenaColors.ElectricGreen else ArenaColors.DangerRed, RoundedCornerShape(9.dp))
+                    .background(if (fb.isBest) Color(0xFF0E3835) else Color(0xFF3D1728))
+                    .border(1.5.dp, if (fb.isBest) ArenaColors.ElectricGreen else ArenaColors.DangerRed, RoundedCornerShape(9.dp))
                     .padding(10.dp)
             ) {
                 Text(fb.message, style = MaterialTheme.typography.bodySmall, color = ArenaColors.TextPrimary)
@@ -938,9 +962,11 @@ private fun PgnReviewCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -962,7 +988,7 @@ private fun PgnReviewCard(
             Button(
                 onClick = onRunReview,
                 enabled = !state.isReviewingPgn,
-                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF071510)),
+                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                 modifier = Modifier.weight(1f).height(48.dp)
             ) {
                 Text(if (state.isReviewingPgn) "Analyzing ${state.reviewProgressPct}%..." else "Analyze Game")
@@ -1038,9 +1064,11 @@ private fun AnalysisDashboardCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.ElectricGreen.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -1058,7 +1086,7 @@ private fun AnalysisDashboardCard(
         }
 
         // Section A: BOARD DETECTION
-        Text("BOARD DETECTION", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        ComicSectionHeader(title = "BOARD DETECTION", accent = ArenaColors.TacticalCyan)
         val validityColor = if (state.positionValid) ArenaColors.ElectricGreen else ArenaColors.DangerRed
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DashboardStatTile(
@@ -1097,7 +1125,7 @@ private fun AnalysisDashboardCard(
         )
 
         // Section B: TRACKING
-        Text("TRACKING", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        ComicSectionHeader(title = "TRACKING", accent = ArenaColors.TacticalCyan)
         val trackColor = when (state.trackingStatus) {
             com.example.chess.analyzer.TrackingStatus.CONFIRMED -> ArenaColors.ElectricGreen
             com.example.chess.analyzer.TrackingStatus.WAITING_STABLE -> ArenaColors.GoldAccent
@@ -1124,7 +1152,7 @@ private fun AnalysisDashboardCard(
         }
 
         // Section C: CHESS ENGINE
-        Text("CHESS ENGINE", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        ComicSectionHeader(title = "CHESS ENGINE", accent = ArenaColors.TacticalCyan)
         val fpOn = state.fairPlayDisableRecommendations
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DashboardStatTile(
@@ -1261,9 +1289,13 @@ private fun DashboardStatTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(ArenaColors.BgDeepNavy)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(10.dp))
+            .comicPanel(
+                background = ArenaColors.BgDeepNavy,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 10.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 2.dp
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -1293,8 +1325,8 @@ private fun AnalyzerActionChip(
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) ArenaColors.ElectricGreen.copy(alpha = 0.16f) else ArenaColors.SurfaceDark)
             .border(
-                1.dp,
-                if (active) ArenaColors.ElectricGreen else ArenaColors.BorderHairline,
+                1.5.dp,
+                if (active) ArenaColors.ElectricGreen else ArenaColors.InkOutline,
                 RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)

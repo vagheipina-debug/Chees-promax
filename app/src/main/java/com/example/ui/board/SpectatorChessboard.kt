@@ -64,6 +64,8 @@ import com.example.chess.engine.PieceColor
 import com.example.chess.engine.PieceType
 import com.example.ui.theme.ArenaColors
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
+import com.example.ui.visualizer.ComicColors
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -139,14 +141,19 @@ fun SharedChessboard(
     val darkSqColor = Color(boardTheme.darkSquareHex)
     val fromColor = Color(boardTheme.lastMoveFromHex)
     val toColor = Color(boardTheme.lastMoveToHex)
-    val borderColor = Color(boardTheme.borderHex).copy(alpha = 0.45f)
+    val borderColor = if (boardTheme == BoardTheme.COMIC_PERIWINKLE) ArenaColors.InkOutline else Color(boardTheme.borderHex)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = borderColor,
+                cornerRadius = 10.dp,
+                borderWidth = 3.dp,
+                shadowOffset = 4.dp
+            )
             .testTag(if (interactive) "interactive_chessboard" else "spectator_chessboard")
             .semantics {
                 contentDescription = if (interactive) "Interactive chessboard" else "Spectator-only chessboard display"
@@ -258,7 +265,7 @@ fun SharedChessboard(
                         val center = Offset(topLeft.x + cell / 2f, topLeft.y + cell / 2f)
                         drawRect(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xEEEF4444), Color(0x88DC2626), Color.Transparent),
+                                colors = listOf(ComicColors.CheckGlow.copy(alpha = 0.92f), ComicColors.CheckGlow.copy(alpha = 0.50f), Color.Transparent),
                                 center = center,
                                 radius = cell * 0.72f
                             ),
@@ -399,12 +406,12 @@ fun SharedChessboard(
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
                     .background(badgeBg)
-                    .border(1.5.dp, ArenaColors.BgDeepNavy, CircleShape)
+                    .border(2.dp, ArenaColors.InkOutline, CircleShape)
                     .testTag("board_classification_badge")
             ) {
                 Text(
                     text = lastMoveClassification.symbol,
-                    color = Color(0xFF07101A),
+                    color = ArenaColors.TextOnAccent,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp,
@@ -461,9 +468,13 @@ fun PromotionPickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.5.dp, ArenaColors.ElectricGreen.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 16.dp,
+                    borderWidth = 3.dp,
+                    shadowOffset = 5.dp
+                )
                 .padding(16.dp)
                 .testTag("promotion_picker_dialog"),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -483,9 +494,13 @@ fun PromotionPickerDialog(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ArenaColors.BgDeepNavy)
-                            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+                            .comicPanel(
+                                background = ArenaColors.SurfaceElevated,
+                                borderColor = ArenaColors.InkOutline,
+                                cornerRadius = 12.dp,
+                                borderWidth = 2.dp,
+                                shadowOffset = 2.5.dp
+                            )
                             .clickable { onSelectPiece(type) }
                             .padding(10.dp)
                             .testTag("promote_${type.name.lowercase()}")
@@ -542,6 +557,14 @@ private fun DrawScope.drawTacticalArrow(arrow: BoardArrow, flipped: Boolean, cel
         y = start.y + sin(angle) * (cell * 0.16f)
     )
 
+    // Bold dark-ink comic arrow outline
+    drawLine(
+        color = ArenaColors.InkOutline.copy(alpha = 0.85f),
+        start = shaftStart,
+        end = shaftEnd,
+        strokeWidth = shaftWidth * 1.42f,
+        cap = StrokeCap.Round
+    )
     drawLine(
         color = arrowColor,
         start = shaftStart,
@@ -565,5 +588,6 @@ private fun DrawScope.drawTacticalArrow(arrow: BoardArrow, flipped: Boolean, cel
         lineTo(rightWing.x, rightWing.y)
         close()
     }
+    drawPath(headPath, ArenaColors.InkOutline.copy(alpha = 0.85f), style = Stroke(width = 5f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     drawPath(headPath, arrowColor)
 }

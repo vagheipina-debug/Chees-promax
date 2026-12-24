@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.provider.Settings
 import com.example.chess.ai.ArrowType
 import com.example.chess.ai.BoardArrow
+import com.example.chess.ai.BotSearchResult
 import com.example.chess.ai.ChessSearchEngine
 import com.example.chess.ai.MoveAnalyzer
+import com.example.chess.ai.SearchTelemetry
 import com.example.chess.engine.ChessMove
 import com.example.chess.engine.ChessPosition
 import com.example.chess.engine.ChessRules
@@ -90,7 +92,7 @@ class ScreenAnalyzerController(
             var initOk = false
             var initError: String? = null
             if (probe.status == EngineRuntimeStatus.READY && probe.binaryPath != null) {
-                val nnueFile = File(context.filesDir, DeviceEngineDefaults.DEFAULT_NNUE_FILENAME).takeIf { it.exists() }
+                val nnueFile = StockfishUciClient.resolveActiveNnueFile(context)
                 val res = stockfishClient.initialize(File(probe.binaryPath), nnueFile, clampedSettings)
                 if (res.isSuccess) {
                     initOk = true
@@ -214,7 +216,66 @@ class ScreenAnalyzerController(
     fun loadGplNoticeText(): String = try {
         context.assets.open("STOCKFISH_GPL3_NOTICE.txt").bufferedReader().use { it.readText() }
     } catch (_: Throwable) {
-        "Stockfish 19 is licensed under the GNU General Public License v3.0 (GPL-3.0). See https://www.gnu.org/licenses/gpl-3.0.txt and https://github.com/official-stockfish/Stockfish"
+        "Stockfish (master aa293168) is licensed under the GNU General Public License v3.0 (GPL-3.0). See https://www.gnu.org/licenses/gpl-3.0.txt and https://github.com/official-stockfish/Stockfish"
+    }
+
+    fun importStockfishBinary(uri: android.net.Uri) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dest = StockfishUciClient.customBinaryFile(context)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("Could not open selected binary file.")
+                    if (dest.length() < 64 * 1024L) {
+                        dest.delete()
+                        error("Selected file is too small to be a valid Stockfish binary.")
+                    }
+                    dest.setExecutable(true, true)
+                    dest
+                }
+            }
+            result.onSuccess { dest ->
+                _state.update {
+                    it.copy(
+                        engineStatus = "Imported ${dest.name} (${dest.length() / 1024} KB). Re-probing…"
+                    )
+                }
+                probeAndRestartEngine(autoAnalyzeAfter = true)
+            }.onFailure { err ->
+                showMessage("Binary import failed: ${err.message}")
+            }
+        }
+    }
+
+    fun importNnueFile(uri: android.net.Uri) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dest = StockfishUciClient.customNnueFile(context, DeviceEngineDefaults.DEFAULT_NNUE_FILENAME)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("Could not open selected NNUE file.")
+                    val check = com.example.chess.uci.NnueIntegrityVerifier.verifyFile(
+                        dest,
+                        DeviceEngineDefaults.DEFAULT_NNUE_SHA256_PREFIX
+                    )
+                    if (!check.isValid) {
+                        dest.delete()
+                        error(check.message)
+                    }
+                    check
+                }
+            }
+            result.onSuccess { check ->
+                _state.update {
+                    it.copy(engineStatus = check.message)
+                }
+                probeAndRestartEngine(autoAnalyzeAfter = true)
+            }.onFailure { err ->
+                showMessage("NNUE import failed: ${err.message}")
+            }
+        }
     }
 
     private fun observeCaptureBridge() {
@@ -966,6 +1027,47 @@ class ScreenAnalyzerController(
                 arrowAnimNonce = it.arrowAnimNonce + 1
             )
         }
+    }
+
+    /**
+     * Allows apex bots (e.g. The Dipanshu 3000+ Elo) to query the native Stockfish
+     * binary when installed and the Screen Analyzer isn't actively running.
+     */
+    suspend fun requestBestMove(
+        position: ChessPosition,
+        budgetMs: Long
+    ): BotSearchResult? {
+        if (!stockfishClient.isRunning || analysisJob?.isActive == true) return null
+        val cur = _state.value
+        val cfg = cur.stockfishSettings
+        if (!cfg.engineEnabled || cfg.backendMode == EngineBackendMode.BUILTIN_OFFLINE) return null
+
+        val legalMoves = ChessRules.generateLegalMoves(position)
+        if (legalMoves.isEmpty()) return null
+
+        val fen = ChessRules.toFen(position)
+        val searchCfg = cfg.copy(
+            infiniteAnalysis = false,
+            thinkingTimeMs = budgetMs.coerceIn(100L, 5000L),
+            skillLevel = 20,
+            multiPvCount = 1
+        )
+        val result = stockfishClient.analyzeFen(fen, searchCfg) {}
+        val snap = result.getOrNull() ?: return null
+        val bestUci = snap.bestMoveUci ?: return null
+        val move = legalMoves.firstOrNull { it.toUci() == bestUci } ?: return null
+        return BotSearchResult(
+            move = move,
+            scoreWhiteCp = snap.evalWhiteCp,
+            mateInPlies = snap.mateInMovesWhite?.let { it * 2 },
+            wasBookMove = false,
+            telemetry = SearchTelemetry(
+                depthReached = snap.depthReached,
+                nodesSearched = snap.nodesSearched,
+                elapsedMs = snap.elapsedMs,
+                nodesPerSecond = snap.nps
+            )
+        )
     }
 
     fun cleanup() {

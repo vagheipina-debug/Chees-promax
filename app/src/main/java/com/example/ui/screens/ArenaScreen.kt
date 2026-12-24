@@ -66,7 +66,9 @@ import com.example.ui.board.AnimatedEvalBar
 import com.example.ui.board.BotAvatarEmblem
 import com.example.ui.board.SpectatorChessboard
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicBadgePill
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
 import com.example.viewmodel.ArenaAnalysisTab
 import com.example.viewmodel.ArenaUiState
 import com.example.viewmodel.MatchPlaybackStatus
@@ -283,13 +285,17 @@ private fun CompactBotProfileStrip(
     isThinking: Boolean,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isTurnActive) ArenaColors.ElectricGreen.copy(alpha = 0.7f) else ArenaColors.BorderHairline
+    val borderColor = if (isTurnActive) ArenaColors.ElectricGreen else ArenaColors.InkOutline
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .comicPanel(
+                background = if (isTurnActive) ArenaColors.SurfaceElevated else ArenaColors.SurfaceDark,
+                borderColor = borderColor,
+                cornerRadius = 12.dp,
+                borderWidth = if (isTurnActive) 2.5.dp else 2.dp,
+                shadowOffset = 3.dp
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp)
             .testTag("bot_card_${color.name.lowercase()}"),
@@ -305,10 +311,10 @@ private fun CompactBotProfileStrip(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(9.dp)
                         .clip(CircleShape)
-                        .background(if (color == PieceColor.WHITE) Color(0xFFF8FAFC) else Color(0xFF334155))
-                        .border(1.dp, ArenaColors.TextSecondary, CircleShape)
+                        .background(if (color == PieceColor.WHITE) Color(0xFFF2FBFF) else Color(0xFF242D4C))
+                        .border(1.5.dp, ArenaColors.InkOutline, CircleShape)
                 )
                 Text(
                     text = bot.name,
@@ -388,13 +394,13 @@ private fun CoachAndOpeningBanner(state: ArenaUiState) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(ArenaColors.SurfaceElevated, ArenaColors.SurfaceDark)
-                )
+            .comicPanel(
+                background = ArenaColors.SurfaceElevated,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.dp
             )
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag("coach_commentary_banner"),
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -409,20 +415,11 @@ private fun CoachAndOpeningBanner(state: ArenaUiState) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (rec != null) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(badgeColor)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${rec.classification.symbol} ${rec.classification.label.uppercase()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF07101A),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    ComicBadgePill(
+                        text = "${rec.classification.symbol} ${rec.classification.label.uppercase()}",
+                        background = badgeColor,
+                        textColor = ArenaColors.TextOnAccent
+                    )
                     Text(
                         text = "${rec.moveNumber}${if (rec.moverColor == PieceColor.WHITE) "." else "..."} ${rec.san}",
                         style = MaterialTheme.typography.labelMedium,
@@ -483,13 +480,13 @@ private fun CoachAndOpeningBanner(state: ArenaUiState) {
                 Icon(
                     imageVector = Icons.Outlined.MenuBook,
                     contentDescription = "Opening Explorer",
-                    tint = Color(0xFFD4A373),
+                    tint = ArenaColors.GoldAccent,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = opening.eco,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFD4A373),
+                    color = ArenaColors.GoldAccent,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
@@ -530,9 +527,13 @@ private fun MatchControlsDock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.5.dp
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -546,7 +547,7 @@ private fun MatchControlsDock(
                 onClick = { if (isRunning) onPause() else onStartOrResume() },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isRunning) ArenaColors.WarnOrange else ArenaColors.ElectricGreen,
-                    contentColor = Color(0xFF07101A)
+                    contentColor = ArenaColors.TextOnAccent
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier

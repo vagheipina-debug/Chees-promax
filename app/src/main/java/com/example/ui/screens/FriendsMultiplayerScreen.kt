@@ -71,6 +71,9 @@ import com.example.chess.engine.PieceType
 import com.example.ui.board.PromotionPickerDialog
 import com.example.ui.board.SharedChessboard
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicSectionHeader
+import com.example.ui.theme.comicPanel
+import com.example.ui.visualizer.ComicArenaBackdrop
 
 @Composable
 fun FriendsMultiplayerScreen(
@@ -276,9 +279,13 @@ fun FriendsMultiplayerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ArenaColors.SurfaceDark)
-                    .border(1.5.dp, ArenaColors.TacticalBlue.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = ArenaColors.InkOutline,
+                        cornerRadius = 18.dp,
+                        borderWidth = 3.dp,
+                        shadowOffset = 5.dp
+                    )
                     .padding(16.dp)
                     .testTag("friends_end_dialog"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -293,7 +300,7 @@ fun FriendsMultiplayerScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onStartLocalMatch(true) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                         modifier = Modifier.weight(1f).height(46.dp)
                     ) { Text("REMATCH (SWAP)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
                     OutlinedButton(
@@ -348,13 +355,17 @@ private fun FriendsSetupView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 14.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.5.dp
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("PLAYERS", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+            ComicSectionHeader(title = "PLAYERS", accent = ArenaColors.TacticalCyan)
 
             OutlinedTextField(
                 value = state.player1Name,
@@ -419,13 +430,17 @@ private fun FriendsSetupView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 14.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.5.dp
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("PASS-AND-PLAY OPTIONS", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+            ComicSectionHeader(title = "PASS-AND-PLAY OPTIONS", accent = ArenaColors.TacticalCyan)
             FriendsOptionToggle(
                 title = "Pass-and-Play Privacy Screen",
                 subtitle = "Hide the board and last move between turns until the next player taps Continue",
@@ -458,7 +473,7 @@ private fun FriendsSetupView(
 
         Button(
             onClick = onStartLocalMatch,
-            colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+            colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("friends_start_match_button")
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -483,7 +498,7 @@ private fun FriendsOptionToggle(title: String, subtitle: String, checked: Boolea
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF07101A), checkedTrackColor = ArenaColors.ElectricGreen)
+            colors = SwitchDefaults.colors(checkedThumbColor = ArenaColors.TextOnAccent, checkedTrackColor = ArenaColors.ElectricGreen)
         )
     }
 }
@@ -499,86 +514,88 @@ private fun PrivacyTransitionOverlay(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    ComicArenaBackdrop(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(ArenaColors.BgDeepNavy, Color(0xFF101C30), ArenaColors.BgDeepNavy)
-                )
-            )
-            .padding(24.dp)
-            .testTag("friends_privacy_screen"),
-        contentAlignment = Alignment.Center
+            .testTag("friends_privacy_screen")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.5.dp, ArenaColors.TacticalCyan.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        Box(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            Column(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(ArenaColors.TacticalCyan.copy(alpha = 0.16f))
-                    .border(2.dp, ArenaColors.TacticalCyan, CircleShape)
-            ) {
-                Icon(Icons.Filled.Shield, contentDescription = "Privacy Screen", tint = ArenaColors.TacticalCyan, modifier = Modifier.size(32.dp))
-            }
-
-            Text("PASS DEVICE", style = MaterialTheme.typography.labelMedium, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
-            Text(
-                text = "$nextPlayerName's Turn",
-                style = MaterialTheme.typography.headlineSmall,
-                color = ArenaColors.TextPrimary,
-                textAlign = TextAlign.Center
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(ArenaColors.BgDeepNavy)
-                    .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .fillMaxWidth()
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = ArenaColors.InkOutline,
+                        cornerRadius = 20.dp,
+                        borderWidth = 3.dp,
+                        shadowOffset = 5.dp
+                    )
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(12.dp)
+                        .size(64.dp)
                         .clip(CircleShape)
-                        .background(if (nextColor == PieceColor.WHITE) Color(0xFFF8FAFC) else Color(0xFF1E293B))
-                        .border(1.dp, ArenaColors.TextSecondary, CircleShape)
-                )
+                        .background(ArenaColors.TacticalCyan.copy(alpha = 0.2f))
+                        .border(2.5.dp, ArenaColors.InkOutline, CircleShape)
+                ) {
+                    Icon(Icons.Filled.Shield, contentDescription = "Privacy Screen", tint = ArenaColors.TacticalCyan, modifier = Modifier.size(32.dp))
+                }
+
+                Text("PASS DEVICE", style = MaterialTheme.typography.labelMedium, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
                 Text(
-                    text = if (nextColor == PieceColor.WHITE) "WHITE TO MOVE" else "BLACK TO MOVE",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "$nextPlayerName's Turn",
+                    style = MaterialTheme.typography.headlineSmall,
                     color = ArenaColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    textAlign = TextAlign.Center
                 )
-            }
 
-            Text(
-                text = "Board and previous move details are hidden for privacy. Tap Continue when ready.",
-                style = MaterialTheme.typography.bodySmall,
-                color = ArenaColors.TextSecondary,
-                textAlign = TextAlign.Center
-            )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(ArenaColors.BgDeepNavy)
+                        .border(1.5.dp, ArenaColors.InkOutline, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(if (nextColor == PieceColor.WHITE) Color(0xFFF2FBFF) else Color(0xFF242D4C))
+                            .border(1.5.dp, ArenaColors.InkOutline, CircleShape)
+                    )
+                    Text(
+                        text = if (nextColor == PieceColor.WHITE) "WHITE TO MOVE" else "BLACK TO MOVE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ArenaColors.TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
-            Button(
-                onClick = onContinue,
-                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
-                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("friends_privacy_continue_button")
-            ) {
-                Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("CONTINUE — REVEAL BOARD", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Board and previous move details are hidden for privacy. Tap Continue when ready.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ArenaColors.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+
+                Button(
+                    onClick = onContinue,
+                    colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
+                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("friends_privacy_continue_button")
+                ) {
+                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("CONTINUE — REVEAL BOARD", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -649,9 +666,13 @@ private fun FriendPlayerStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.5.dp, if (isActiveTurn) ArenaColors.ElectricGreen else ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+            .comicPanel(
+                background = if (isActiveTurn) ArenaColors.SurfaceElevated else ArenaColors.SurfaceDark,
+                borderColor = if (isActiveTurn) ArenaColors.ElectricGreen else ArenaColors.InkOutline,
+                cornerRadius = 12.dp,
+                borderWidth = 2.dp,
+                shadowOffset = 3.dp
+            )
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -661,8 +682,8 @@ private fun FriendPlayerStrip(
                 modifier = Modifier
                     .size(14.dp)
                     .clip(CircleShape)
-                    .background(if (color == PieceColor.WHITE) Color(0xFFF8FAFC) else Color(0xFF1E293B))
-                    .border(1.5.dp, ArenaColors.TextSecondary, CircleShape)
+                    .background(if (color == PieceColor.WHITE) Color(0xFFF2FBFF) else Color(0xFF242D4C))
+                    .border(1.5.dp, ArenaColors.InkOutline, CircleShape)
             )
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -717,9 +738,13 @@ private fun FriendsSideControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.5.dp
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -731,7 +756,7 @@ private fun FriendsSideControls(
                 fontWeight = FontWeight.Bold
             )
             state.opening?.let {
-                Text("${it.eco} • ${it.name}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD4A373))
+                Text("${it.eco} • ${it.name}", style = MaterialTheme.typography.labelSmall, color = ArenaColors.GoldAccent)
             }
         }
 

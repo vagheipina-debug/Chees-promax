@@ -1,32 +1,46 @@
 Chess Bot Arena — Stockfish Engine Integration & GPL-3.0 Notice
 ================================================================
 
-Target Engine: Stockfish 19 (official stable release tag: sf_19, Sept 5, 2026)
+Source Snapshot: Stockfish-master (commit aa2931684e53f1d165726dcdf1a70c9f2a26c351)
 Official Repository: https://github.com/official-stockfish/Stockfish
 Official Website: https://stockfishchess.org
-Default NNUE Network (SFNNv16): nn-1a298aa575a0.nnue
+Default NNUE Network (from src/evaluate.h): nn-c4ea7c94357a.nnue
+Recommended Android NDK (from .github/workflows/arm_compilation.yml): 30.0.16248370
 License: GNU General Public License v3.0 (GPL-3.0)
 
 Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file in upstream repo).
+Founders & Fishtest infrastructure: Tord Romstad, Marco Costalba, Joona Kiiski, Gary Linscott.
+NNUE authors & port: Yu Nasu, Motohiro Isozaki, Hisayori Noda.
 
 IMPORTANT PACKAGING STATUS:
-This repository contains the native Android UCI bridge, NNUE SHA-256 integrity verifier,
-device-aware resource controls, and GPL-3.0 notice. Precompiled native Stockfish binaries
-(libstockfish.so) and the NNUE network file (nn-1a298aa575a0.nnue) are NOT bundled inside
-this cloud build container (no Android NDK toolchain is installed in this environment).
+This repository integrates the native Android UCI bridge aligned to Stockfish-master
+(commit aa293168), NNUE SHA-256 integrity verifier (prefix `c4ea7c94357a`),
+device-aware resource controls, in-app Import Binary / NNUE buttons, and full
+GPL-3.0 attribution.
 
-HOW TO BUNDLE OFFICIAL STOCKFISH 19 FOR ANDROID:
-1. Build official Stockfish tag `sf_19` from source using the Android NDK (arm64-v8a / armeabi-v7a)
-   with `-DCMAKE_SYSTEM_NAME=Android` or `make -j build ARCH=armv8 COMP=ndk`.
-   Keep the corresponding complete source code available per GPL-3.0 Section 6.
-2. Rename the compiled executable to `libstockfish.so` and place it in:
+Because this cloud Android build environment has no Android NDK or C++ compiler
+installed, the precompiled `libstockfish.so` binary and `nn-c4ea7c94357a.nnue`
+network file are NOT bundled inside the APK by default.
+
+OPTION A — IMPORT DIRECTLY IN-APP (NO REBUILD):
+1. Open Screen Analyzer -> Stockfish Engine panel.
+2. Tap "Import .so" to load a compiled Android ARM64 `libstockfish.so`.
+3. Tap "Import .nnue" to load `nn-c4ea7c94357a.nnue` (verified via SHA-256).
+4. Once both are verified, Stockfish NNUE powers both Screen Analyzer and
+   the "The Dipanshu" (3000+ Elo) apex bot automatically.
+
+OPTION B — BUNDLE AT BUILD TIME:
+1. Run `scripts/build_stockfish_android.sh` on a machine with Android NDK 30.0.16248370:
+   - Compiles Stockfish-master `src/` for `arm64-v8a` ->
      app/src/main/jniLibs/arm64-v8a/libstockfish.so
-   (`packaging.jniLibs.useLegacyPackaging = true` is already configured in app/build.gradle.kts
-   so Android extracts libstockfish.so to nativeLibraryDir with execute permission.)
-3. Place the matching official NNUE file in:
-     app/src/main/assets/nn-1a298aa575a0.nnue
-   On first launch, StockfishUciClient extracts it to app-private filesDir, verifies its
-   SHA-256 prefix against `1a298aa575a0`, and passes `setoption name EvalFile value <path>`.
+   - Downloads & SHA-256 verifies `nn-c4ea7c94357a.nnue` ->
+     app/src/main/assets/nn-c4ea7c94357a.nnue
+2. (`packaging.jniLibs.useLegacyPackaging = true` is already configured.)
+
+SUPPORTED STOCKFISH-MASTER UCI OPTIONS:
+Threads, Hash, Clear Hash, MultiPV, Skill Level, Move Overhead, nodestime,
+UCI_Chess960, UCI_LimitStrength, UCI_Elo, UCI_ShowWDL, SyzygyProbeDepth,
+Syzygy50MoveRule, SyzygyProbeLimit, EvalFile.
 
 GPL-3.0 SUMMARY (FULL TEXT: https://www.gnu.org/licenses/gpl-3.0.txt):
 This program is free software: you can redistribute it and/or modify it under the terms of

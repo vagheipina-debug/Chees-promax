@@ -69,13 +69,19 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     private val positionCounts = HashMap<Long, Int>()
     private val uciHistory = mutableListOf<String>()
 
+    val screenAnalyzerController = ScreenAnalyzerController(
+        scope = viewModelScope,
+        context = application.applicationContext
+    )
+
     val humanVsBotController = HumanVsBotController(
         scope = viewModelScope,
         repository = repository,
         soundSynth = soundSynth,
         isSoundEnabled = { _uiState.value.settings.soundEnabled },
         isClaimDrawsEnabled = { _uiState.value.settings.claimThreefoldAndFifty },
-        onMessage = ::showMessage
+        onMessage = ::showMessage,
+        externalMoveProvider = screenAnalyzerController::requestBestMove
     )
 
     val localMultiplayerController = LocalMultiplayerController(
@@ -85,11 +91,6 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
         isSoundEnabled = { _uiState.value.settings.soundEnabled },
         isClaimDrawsEnabled = { _uiState.value.settings.claimThreefoldAndFifty },
         onMessage = ::showMessage
-    )
-
-    val screenAnalyzerController = ScreenAnalyzerController(
-        scope = viewModelScope,
-        context = application.applicationContext
     )
 
     init {
@@ -533,8 +534,13 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
                 multiPvCount = 3
             )
 
-            // 2. Active bot chooses its move using its personality search
-            val botResult = botSearchEngine.selectBotMove(
+            // 2. Active bot chooses its move (The Dipanshu uses native Stockfish when available)
+            val externalPick = if (activeBot.useExternalStockfish) {
+                runCatching { screenAnalyzerController.requestBestMove(posBefore, effectiveBudget) }.getOrNull()
+            } else {
+                null
+            }
+            val botResult = externalPick ?: botSearchEngine.selectBotMove(
                 pos = posBefore,
                 profile = activeBot,
                 moveHistoryUci = historyBefore,

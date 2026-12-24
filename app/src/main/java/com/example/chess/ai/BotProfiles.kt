@@ -5,7 +5,8 @@ enum class BotId {
     TACTICIAN,
     FORTRESS,
     SPEED_DEMON,
-    GRANDMASTER
+    GRANDMASTER,
+    THE_DIPANSHU
 }
 
 data class EvalWeights(
@@ -39,7 +40,8 @@ data class BotProfile(
     val blunderChance: Double,
     val noiseCp: Int,
     val useQuiescence: Boolean,
-    val weights: EvalWeights
+    val weights: EvalWeights,
+    val useExternalStockfish: Boolean = false
 )
 
 data class MatchupPreset(
@@ -208,7 +210,39 @@ object BotCatalog {
         )
     )
 
-    val all: List<BotProfile> = listOf(ROOKIE, TACTICIAN, FORTRESS, SPEED_DEMON, GRANDMASTER)
+    val THE_DIPANSHU = BotProfile(
+        id = BotId.THE_DIPANSHU,
+        name = "The Dipanshu",
+        shortName = "Dipanshu",
+        estimatedElo = 3100,
+        estimatedEloLabel = "3000+ Elo",
+        targetDepthLabel = "SF / Max 6+",
+        maxDepth = 6,
+        minDepth = 4,
+        defaultTimeBudgetMs = 850L,
+        personalityTagline = "Apex Master • Stockfish-Powered",
+        description = "Supreme 3000+ Elo boss engine. Uses native Stockfish-master NNUE automatically when installed; falls back to deep zero-blunder Kotlin Alpha-Beta offline.",
+        accentHex = 0xFFFFE629,
+        useOpeningBook = true,
+        openingBookMaxPly = 18,
+        blunderChance = 0.0,
+        noiseCp = 0,
+        useQuiescence = true,
+        useExternalStockfish = true,
+        weights = EvalWeights(
+            materialScale = 1.0f,
+            pstScale = 1.3f,
+            centerControl = 1.55f,
+            kingSafety = 1.6f,
+            kingAttack = 1.5f,
+            pawnStructure = 1.55f,
+            bishopPair = 1.6f,
+            mobility = 1.55f,
+            endgameKingActivity = 1.8f
+        )
+    )
+
+    val all: List<BotProfile> = listOf(ROOKIE, TACTICIAN, FORTRESS, SPEED_DEMON, GRANDMASTER, THE_DIPANSHU)
 
     fun byId(id: BotId): BotProfile = when (id) {
         BotId.ROOKIE -> ROOKIE
@@ -216,12 +250,20 @@ object BotCatalog {
         BotId.FORTRESS -> FORTRESS
         BotId.SPEED_DEMON -> SPEED_DEMON
         BotId.GRANDMASTER -> GRANDMASTER
+        BotId.THE_DIPANSHU -> THE_DIPANSHU
     }
 
     fun byNameOrDefault(name: String): BotProfile =
         all.firstOrNull { it.id.name == name } ?: GRANDMASTER
 
     val presets: List<MatchupPreset> = listOf(
+        MatchupPreset(
+            id = "dipanshu_boss",
+            title = "The Dipanshu Boss Trial",
+            subtitle = "3000+ Elo apex challenger vs Grandmaster Engine",
+            whiteBot = BotId.THE_DIPANSHU,
+            blackBot = BotId.GRANDMASTER
+        ),
         MatchupPreset(
             id = "featured_clash",
             title = "Featured Broadcast",

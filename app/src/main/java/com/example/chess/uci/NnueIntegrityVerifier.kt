@@ -7,7 +7,7 @@ import java.security.MessageDigest
 /**
  * Verifies official Stockfish NNUE evaluation files using SHA-256 prefix matching.
  * Official Stockfish filenames follow the format: `nn-<first-12-sha256-hex-chars>.nnue`.
- * For Stockfish 19 (SFNNv16), the default file is `nn-1a298aa575a0.nnue`.
+ * For Stockfish-master (commit aa293168), the default file is `nn-c4ea7c94357a.nnue`.
  */
 object NnueIntegrityVerifier {
 

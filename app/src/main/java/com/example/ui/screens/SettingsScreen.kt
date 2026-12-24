@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import com.example.chess.data.ArenaSettings
 import com.example.chess.data.BoardTheme
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicSectionHeader
+import com.example.ui.theme.comicPanel
 import com.example.viewmodel.ArenaUiState
 import kotlin.math.roundToInt
 
@@ -82,12 +84,12 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) ArenaColors.SurfaceHighlight else ArenaColors.BgDeepNavy)
-                                    .border(
-                                        1.5.dp,
-                                        if (selected) ArenaColors.ElectricGreen else ArenaColors.BorderHairline,
-                                        RoundedCornerShape(10.dp)
+                                    .comicPanel(
+                                        background = if (selected) ArenaColors.SurfaceHighlight else ArenaColors.BgDeepNavy,
+                                        borderColor = if (selected) ArenaColors.ElectricGreen else ArenaColors.InkOutline,
+                                        cornerRadius = 10.dp,
+                                        borderWidth = 2.dp,
+                                        shadowOffset = 2.dp
                                     )
                                     .clickable { onUpdateSettings { it.copy(boardTheme = theme) } }
                                     .padding(10.dp)
@@ -193,11 +195,11 @@ fun SettingsScreen(
             Button(
                 onClick = onRunSelfTests,
                 enabled = !state.isRunningSelfTests,
-                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.TacticalCyan, contentColor = Color(0xFF041A22)),
+                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.TacticalCyan, contentColor = ArenaColors.TextOnAccent),
                 modifier = Modifier.fillMaxWidth().height(46.dp).testTag("run_engine_selftests_button")
             ) {
                 if (state.isRunningSelfTests) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF041A22))
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = ArenaColors.TextOnAccent)
                     Spacer(Modifier.width(8.dp))
                     Text("RUNNING PERFT & RULE CHECKS...", style = MaterialTheme.typography.labelLarge)
                 } else {
@@ -283,13 +285,17 @@ private fun SettingsSectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.5.dp
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan, fontWeight = FontWeight.Bold)
+        ComicSectionHeader(title = title, accent = ArenaColors.TacticalCyan)
         content()
     }
 }
@@ -314,7 +320,7 @@ private fun SettingToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF041C10),
+                checkedThumbColor = ArenaColors.TextOnAccent,
                 checkedTrackColor = ArenaColors.ElectricGreen
             )
         )

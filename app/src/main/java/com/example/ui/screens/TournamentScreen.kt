@@ -42,6 +42,8 @@ import com.example.chess.ai.BotCatalog
 import com.example.chess.data.TournamentFixtureEntity
 import com.example.ui.board.BotAvatarEmblem
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicSectionHeader
+import com.example.ui.theme.comicPanel
 import com.example.viewmodel.ArenaUiState
 import com.example.viewmodel.TournamentStandingRow
 
@@ -69,9 +71,13 @@ fun TournamentScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ArenaColors.SurfaceDark)
-                    .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = ArenaColors.InkOutline,
+                        cornerRadius = 14.dp,
+                        borderWidth = 2.5.dp,
+                        shadowOffset = 3.5.dp
+                    )
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -84,7 +90,7 @@ fun TournamentScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onCreateTournament(false) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF07101A)),
+                        colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                         modifier = Modifier.weight(1f).height(46.dp).testTag("create_single_rr_button")
                     ) { Text("NEW 10-GAME CUP", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
 
@@ -101,9 +107,13 @@ fun TournamentScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ArenaColors.SurfaceDark)
-                        .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+                        .comicPanel(
+                            background = ArenaColors.SurfaceDark,
+                            borderColor = ArenaColors.InkOutline,
+                            cornerRadius = 14.dp,
+                            borderWidth = 2.5.dp,
+                            shadowOffset = 3.5.dp
+                        )
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -127,12 +137,12 @@ fun TournamentScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ArenaColors.SurfaceElevated)
-                        .border(
-                            1.dp,
-                            if (activeTournament.isCompleted) ArenaColors.GoldAccent else ArenaColors.ElectricGreen.copy(alpha = 0.5f),
-                            RoundedCornerShape(14.dp)
+                        .comicPanel(
+                            background = ArenaColors.SurfaceElevated,
+                            borderColor = if (activeTournament.isCompleted) ArenaColors.GoldAccent else ArenaColors.InkOutline,
+                            cornerRadius = 14.dp,
+                            borderWidth = 2.5.dp,
+                            shadowOffset = 3.5.dp
                         )
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -155,7 +165,7 @@ fun TournamentScreen(
                                 onClick = { if (state.isAutoTournamentRunning) onStopAutoTournament() else onStartAutoTournament() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (state.isAutoTournamentRunning) ArenaColors.WarnOrange else ArenaColors.ElectricGreen,
-                                    contentColor = Color(0xFF07101A)
+                                    contentColor = ArenaColors.TextOnAccent
                                 ),
                                 modifier = Modifier.height(42.dp).testTag("auto_play_tournament_button")
                             ) {
@@ -208,13 +218,17 @@ fun TournamentScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ArenaColors.SurfaceDark)
-                        .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+                        .comicPanel(
+                            background = ArenaColors.SurfaceDark,
+                            borderColor = ArenaColors.InkOutline,
+                            cornerRadius = 12.dp,
+                            borderWidth = 2.5.dp,
+                            shadowOffset = 3.dp
+                        )
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("POINTS TABLE", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TacticalCyan)
+                    ComicSectionHeader(title = "POINTS TABLE", accent = ArenaColors.TacticalCyan)
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                         Text("#", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TextMuted, modifier = Modifier.width(22.dp))
                         Text("BOT", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TextMuted, modifier = Modifier.weight(1f))
@@ -254,7 +268,7 @@ fun TournamentScreen(
 
             // Fixtures Schedule
             item {
-                Text("MATCH SCHEDULE", style = MaterialTheme.typography.labelSmall, color = ArenaColors.TextSecondary)
+                ComicSectionHeader(title = "MATCH SCHEDULE", accent = ArenaColors.ElectricGreen)
             }
             items(state.activeTournamentFixtures, key = { it.id }) { fixture ->
                 val w = BotCatalog.byNameOrDefault(fixture.whiteBotId)
@@ -262,12 +276,12 @@ fun TournamentScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ArenaColors.SurfaceDark)
-                        .border(
-                            1.dp,
-                            if (fixture.status == "RUNNING") ArenaColors.ElectricGreen else ArenaColors.BorderHairline,
-                            RoundedCornerShape(10.dp)
+                        .comicPanel(
+                            background = ArenaColors.SurfaceDark,
+                            borderColor = if (fixture.status == "RUNNING") ArenaColors.ElectricGreen else ArenaColors.InkOutline,
+                            cornerRadius = 10.dp,
+                            borderWidth = 2.dp,
+                            shadowOffset = 2.5.dp
                         )
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

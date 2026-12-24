@@ -24,15 +24,15 @@ fun DrawScope.drawChessPiece(
     val isWhite = pieceCode > 0
     val absType = abs(pieceCode)
 
-    val fill = if (isWhite) Color(0xFFF8FAFC) else Color(0xFF121826)
-    val stroke = if (isWhite) Color(0xFF0F172A) else Color(0xFFCBD5E1)
-    val accent = if (isWhite) Color(0xFFCBD5E1) else Color(0xFF475569)
-    val shadow = Color(0x55000000)
+    val fill = if (isWhite) Color(0xFFF2FBFF) else Color(0xFF242D4C)
+    val stroke = if (isWhite) Color(0xFF0B0A1A) else Color(0xFF0B0A1A)
+    val accent = if (isWhite) Color(0xFF9BE7F7) else Color(0xFF5D76A8)
+    val shadow = Color(0x660B0A1A)
 
     val s = cellSize
     val x0 = topLeft.x
     val y0 = topLeft.y
-    val strokeWidth = (s * 0.042f).coerceAtLeast(1.4f)
+    val strokeWidth = (s * 0.052f).coerceAtLeast(1.8f)
 
     fun pt(nx: Float, ny: Float) = Offset(x0 + nx * s, y0 + ny * s)
 

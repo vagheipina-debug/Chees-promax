@@ -19,10 +19,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.outlined.Groups
@@ -81,9 +84,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.GeminiCoachViewModel
+import com.example.ai.configureAppCheck
+import com.example.chess.ai.MoveAnalyzer
 import com.example.ui.screens.ArenaScreen
 import com.example.ui.screens.FriendsMultiplayerScreen
 import com.example.ui.screens.GameEndResultDialog
+import com.example.ui.screens.GeminiCoachScreen
 import com.example.ui.screens.HistoryAndLeaderboardScreen
 import com.example.ui.screens.HomeMenuScreen
 import com.example.ui.screens.HumanVsBotScreen
@@ -91,8 +98,14 @@ import com.example.ui.screens.MatchupSelectorSheet
 import com.example.ui.screens.ScreenAnalyzerScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TournamentScreen
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.ChessArenaTheme
+import com.example.ui.theme.ComicBadgePill
+import com.example.ui.visualizer.ComicArenaBackdrop
+import com.example.ui.visualizer.ComicColors
 import com.example.viewmodel.ArenaTab
 import com.example.viewmodel.ArenaViewModel
 import com.example.viewmodel.MatchPlaybackStatus
@@ -115,6 +128,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -152,12 +166,14 @@ class MainActivity : ComponentActivity() {
 fun ChessArenaApp(
     onApplyFullscreen: (Boolean) -> Unit,
     onBackToVisualizer: () -> Unit = {},
-    viewModel: ArenaViewModel = viewModel()
+    viewModel: ArenaViewModel = viewModel(),
+    coachViewModel: GeminiCoachViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val humanVsBotState by viewModel.humanVsBotController.state.collectAsStateWithLifecycle()
     val friendsState by viewModel.localMultiplayerController.state.collectAsStateWithLifecycle()
     val analyzerState by viewModel.screenAnalyzerController.state.collectAsStateWithLifecycle()
+    val coachState by coachViewModel.uiState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -221,73 +237,84 @@ fun ChessArenaApp(
         )
     }
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ArenaColors.BgDeepNavy),
-        containerColor = ArenaColors.BgDeepNavy,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            ArenaTopBar(
-                selectedTab = state.selectedTab,
-                status = state.playbackStatus,
-                soundEnabled = state.settings.soundEnabled,
-                isFullscreen = state.isFullscreen,
-                onNavigateHome = { viewModel.selectTab(ArenaTab.HOME) },
-                onOpenAnalyzer = { viewModel.selectTab(ArenaTab.SCREEN_ANALYZER) },
-                onToggleSound = viewModel::toggleSound,
-                onToggleFullscreen = viewModel::toggleFullscreen,
-                onOpenSettings = { viewModel.selectTab(ArenaTab.SETTINGS) }
-            )
-        },
-        bottomBar = {
-            if (!state.isFullscreen) {
-                NavigationBar(
-                    containerColor = ArenaColors.SurfaceDark,
-                    tonalElevation = 0.dp,
-                    windowInsets = WindowInsets.navigationBars
-                ) {
-                    bottomNavTabs.forEach { tab ->
-                        val selected = state.selectedTab == tab
-                        val icon = when (tab) {
-                            ArenaTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-                            ArenaTab.BOT_VS_BOT -> if (selected) Icons.Filled.SmartToy else Icons.Outlined.SmartToy
-                            ArenaTab.HUMAN_VS_BOT -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
-                            ArenaTab.FRIENDS_MULTIPLAYER -> if (selected) Icons.Filled.Groups else Icons.Outlined.Groups
-                            ArenaTab.HISTORY -> if (selected) Icons.Filled.History else Icons.Outlined.History
-                            else -> Icons.Filled.Home
-                        }
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { viewModel.selectTab(tab) },
-                            icon = { Icon(icon, contentDescription = tab.label) },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ArenaColors.ElectricGreen,
-                                selectedTextColor = ArenaColors.ElectricGreen,
-                                indicatorColor = ArenaColors.ElectricGreen.copy(alpha = 0.16f),
-                                unselectedIconColor = ArenaColors.TextSecondary,
-                                unselectedTextColor = ArenaColors.TextSecondary
-                            ),
-                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+    ComicArenaBackdrop(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                ArenaTopBar(
+                    selectedTab = state.selectedTab,
+                    status = state.playbackStatus,
+                    soundEnabled = state.settings.soundEnabled,
+                    isFullscreen = state.isFullscreen,
+                    onNavigateHome = { viewModel.selectTab(ArenaTab.HOME) },
+                    onOpenVisualizer = onBackToVisualizer,
+                    onOpenAnalyzer = { viewModel.selectTab(ArenaTab.SCREEN_ANALYZER) },
+                    onToggleSound = viewModel::toggleSound,
+                    onToggleFullscreen = viewModel::toggleFullscreen,
+                    onOpenSettings = { viewModel.selectTab(ArenaTab.SETTINGS) }
+                )
+            },
+            bottomBar = {
+                if (!state.isFullscreen) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.5.dp)
+                                .background(ArenaColors.InkOutline)
                         )
+                        NavigationBar(
+                            containerColor = Color(0xFF161438),
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets.navigationBars
+                        ) {
+                            bottomNavTabs.forEach { tab ->
+                                val selected = state.selectedTab == tab
+                                val icon = when (tab) {
+                                    ArenaTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+                                    ArenaTab.BOT_VS_BOT -> if (selected) Icons.Filled.SmartToy else Icons.Outlined.SmartToy
+                                    ArenaTab.HUMAN_VS_BOT -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+                                    ArenaTab.FRIENDS_MULTIPLAYER -> if (selected) Icons.Filled.Groups else Icons.Outlined.Groups
+                                    ArenaTab.HISTORY -> if (selected) Icons.Filled.History else Icons.Outlined.History
+                                    else -> Icons.Filled.Home
+                                }
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(tab) },
+                                    icon = { Icon(icon, contentDescription = tab.label) },
+                                    label = {
+                                        Text(
+                                            text = tab.label.uppercase(),
+                                            fontFamily = BarlowCondensedFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontStyle = if (selected) FontStyle.Italic else FontStyle.Normal,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = ArenaColors.TextOnAccent,
+                                        selectedTextColor = ArenaColors.ElectricGreen,
+                                        indicatorColor = ArenaColors.ElectricGreen,
+                                        unselectedIconColor = ArenaColors.TextSecondary,
+                                        unselectedTextColor = ArenaColors.TextSecondary
+                                    ),
+                                    modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
             AnimatedContent(
                 targetState = state.selectedTab,
                 transitionSpec = {
@@ -416,6 +443,31 @@ fun ChessArenaApp(
                         onCopyText = { label, text -> copyToClipboard(label, text) }
                     )
 
+                    ArenaTab.GEMINI_COACH -> {
+                        val coachFen = analyzerState.fenInput.ifBlank { viewModel.currentFen() }
+                        val coachEval = MoveAnalyzer.formatEval(
+                            analyzerState.evalWhiteCp,
+                            analyzerState.mateInMovesWhite
+                        )
+                        GeminiCoachScreen(
+                            state = coachState,
+                            currentFen = coachFen,
+                            currentEvalLabel = if (analyzerState.fairPlayDisableRecommendations) "Hidden" else coachEval,
+                            fairPlayGuardActive = analyzerState.fairPlayDisableRecommendations,
+                            onSendPrompt = { prompt ->
+                                coachViewModel.sendPrompt(
+                                    userPrompt = prompt,
+                                    boardFen = coachFen,
+                                    boardEvalLabel = if (analyzerState.fairPlayDisableRecommendations) null else coachEval,
+                                    fairPlayGuardActive = analyzerState.fairPlayDisableRecommendations
+                                )
+                            },
+                            onToggleBoardContext = coachViewModel::toggleAttachBoardContext,
+                            onClearChat = coachViewModel::clearConversation,
+                            onDismissError = coachViewModel::dismissError
+                        )
+                    }
+
                     ArenaTab.SETTINGS -> SettingsScreen(
                         state = state,
                         onUpdateSettings = viewModel::updateSettings,
@@ -425,6 +477,7 @@ fun ChessArenaApp(
                 }
             }
         }
+    }
     }
 
     if (state.showMatchupSheet && state.selectedTab == ArenaTab.BOT_VS_BOT) {
@@ -460,6 +513,7 @@ private fun ArenaTopBar(
     soundEnabled: Boolean,
     isFullscreen: Boolean,
     onNavigateHome: () -> Unit,
+    onOpenVisualizer: () -> Unit,
     onOpenAnalyzer: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleFullscreen: () -> Unit,
@@ -474,130 +528,148 @@ private fun ArenaTopBar(
     }
 
     val barTitle = when (selectedTab) {
-        ArenaTab.HOME -> "Chess Bot Arena"
-        ArenaTab.BOT_VS_BOT -> "Bot vs Bot"
-        ArenaTab.HUMAN_VS_BOT -> "Human vs Bot"
-        ArenaTab.FRIENDS_MULTIPLAYER -> "Friends Offline"
-        ArenaTab.TOURNAMENT -> "Tournament"
-        ArenaTab.SCREEN_ANALYZER -> "Screen Analyzer"
-        ArenaTab.HISTORY -> "History & Ranks"
-        ArenaTab.SETTINGS -> "Settings"
+        ArenaTab.HOME -> "CHESS BOT ARENA"
+        ArenaTab.BOT_VS_BOT -> "BOT VS BOT"
+        ArenaTab.HUMAN_VS_BOT -> "HUMAN VS BOT"
+        ArenaTab.FRIENDS_MULTIPLAYER -> "FRIENDS OFFLINE"
+        ArenaTab.TOURNAMENT -> "TOURNAMENT CUP"
+        ArenaTab.SCREEN_ANALYZER -> "SCREEN ANALYZER"
+        ArenaTab.GEMINI_COACH -> "GEMINI AI COACH"
+        ArenaTab.HISTORY -> "HISTORY & RANKS"
+        ArenaTab.SETTINGS -> "SETTINGS"
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ArenaColors.SurfaceDark)
-            .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF161438))
+                .statusBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (selectedTab != ArenaTab.HOME) {
-                IconButton(
-                    onClick = onNavigateHome,
-                    modifier = Modifier.size(48.dp).testTag("top_back_home")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to main menu",
-                        tint = ArenaColors.TextPrimary
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (selectedTab != ArenaTab.HOME) {
+                    IconButton(
+                        onClick = onNavigateHome,
+                        modifier = Modifier.size(48.dp).testTag("top_back_home")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to main menu",
+                            tint = ArenaColors.ElectricGreen
+                        )
+                    }
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_launcher_chess_arena_1796889542194),
+                        contentDescription = "Chess Bot Arena Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(2.dp, ArenaColors.ElectricGreen, RoundedCornerShape(8.dp))
                     )
                 }
-            } else {
-                Image(
-                    painter = painterResource(id = R.drawable.img_launcher_chess_arena_1796889542194),
-                    contentDescription = "Chess Bot Arena Logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, ArenaColors.ElectricGreen.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+
+                Text(
+                    text = barTitle,
+                    fontFamily = BarlowCondensedFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = ArenaColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
 
-            Text(
-                text = barTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = ArenaColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (selectedTab == ArenaTab.BOT_VS_BOT) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(statusColor.copy(alpha = 0.16f))
-                        .border(1.dp, statusColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(statusColor))
-                    Text(
-                        text = status.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = statusColor,
-                        fontWeight = FontWeight.Bold
+                if (selectedTab == ArenaTab.BOT_VS_BOT) {
+                    ComicBadgePill(
+                        text = status.label.uppercase(),
+                        background = statusColor,
+                        textColor = ArenaColors.TextOnAccent
                     )
                 }
             }
-        }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selectedTab == ArenaTab.HOME) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selectedTab == ArenaTab.HOME) {
+                    IconButton(
+                        onClick = onOpenVisualizer,
+                        modifier = Modifier.size(48.dp).testTag("top_visualizer_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayCircle,
+                            contentDescription = "Open Comic Visualizer",
+                            tint = ArenaColors.ElectricGreen,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenAnalyzer,
+                        modifier = Modifier.size(48.dp).testTag("top_analyzer_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CenterFocusStrong,
+                            contentDescription = "Open Screen Analyzer",
+                            tint = ArenaColors.TacticalCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = onOpenAnalyzer,
-                    modifier = Modifier.size(48.dp).testTag("top_analyzer_button")
+                    onClick = onToggleSound,
+                    modifier = Modifier.size(48.dp).testTag("top_sound_toggle")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CenterFocusStrong,
-                        contentDescription = "Open Screen Analyzer",
-                        tint = ArenaColors.ElectricGreen,
+                        imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = "Toggle sound effects",
+                        tint = if (soundEnabled) ArenaColors.ElectricGreen else ArenaColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onToggleFullscreen,
+                    modifier = Modifier.size(48.dp).testTag("top_fullscreen_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = "Toggle fullscreen mode",
+                        tint = ArenaColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(48.dp).testTag("top_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = "Open settings",
+                        tint = if (selectedTab == ArenaTab.SETTINGS) ArenaColors.ElectricGreen else ArenaColors.TextSecondary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
-            IconButton(
-                onClick = onToggleSound,
-                modifier = Modifier.size(48.dp).testTag("top_sound_toggle")
-            ) {
-                Icon(
-                    imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = "Toggle sound effects",
-                    tint = if (soundEnabled) ArenaColors.ElectricGreen else ArenaColors.TextMuted,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            IconButton(
-                onClick = onToggleFullscreen,
-                modifier = Modifier.size(48.dp).testTag("top_fullscreen_toggle")
-            ) {
-                Icon(
-                    imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                    contentDescription = "Toggle fullscreen mode",
-                    tint = ArenaColors.TextPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.size(48.dp).testTag("top_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = "Open settings",
-                    tint = if (selectedTab == ArenaTab.SETTINGS) ArenaColors.ElectricGreen else ArenaColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
+        // Crisp comic ink + cyan accent bottom seam
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.5.dp)
+                .background(ArenaColors.InkOutline)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.5.dp)
+                .background(ComicColors.ElectricCyan.copy(alpha = 0.35f))
+        )
     }
 }

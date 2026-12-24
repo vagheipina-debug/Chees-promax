@@ -55,6 +55,7 @@ import com.example.chess.uci.EngineRuntimeStatus
 import com.example.chess.uci.StockfishEngineSettings
 import com.example.ui.theme.ArenaColors
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.comicPanel
 import kotlin.math.roundToInt
 
 /**
@@ -68,6 +69,8 @@ fun StockfishEnginePanel(
     onStopAnalysis: () -> Unit,
     onClearAnalysis: () -> Unit,
     onRestartProbe: () -> Unit,
+    onImportBinary: () -> Unit,
+    onImportNnue: () -> Unit,
     onOpenGplDialog: () -> Unit
 ) {
     val cfg = state.stockfishSettings
@@ -85,9 +88,13 @@ fun StockfishEnginePanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ArenaColors.SurfaceDark)
-            .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(14.dp))
+            .comicPanel(
+                background = ArenaColors.SurfaceDark,
+                borderColor = ArenaColors.InkOutline,
+                cornerRadius = 14.dp,
+                borderWidth = 2.5.dp,
+                shadowOffset = 3.5.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -104,9 +111,9 @@ fun StockfishEnginePanel(
             ) {
                 Icon(Icons.Filled.Memory, contentDescription = null, tint = ArenaColors.GoldAccent, modifier = Modifier.size(20.dp))
                 Column {
-                    Text("Stockfish 19 Engine", style = MaterialTheme.typography.titleMedium, color = ArenaColors.TextPrimary)
+                    Text("Stockfish Engine", style = MaterialTheme.typography.titleMedium, color = ArenaColors.TextPrimary)
                     Text(
-                        text = "${profile.primaryAbi} • ${profile.cpuCores} cores • ${profile.totalRamMb} MB RAM",
+                        text = "master aa293168 • ${profile.primaryAbi} • ${profile.cpuCores} cores • ${profile.totalRamMb} MB RAM",
                         style = MaterialTheme.typography.labelSmall,
                         color = ArenaColors.TextMuted
                     )
@@ -116,7 +123,7 @@ fun StockfishEnginePanel(
                 checked = cfg.engineEnabled,
                 onCheckedChange = { onUpdateSettings(cfg.copy(engineEnabled = it)) },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF071510),
+                    checkedThumbColor = ArenaColors.TextOnAccent,
                     checkedTrackColor = ArenaColors.ElectricGreen
                 ),
                 modifier = Modifier.testTag("stockfish_power_switch")
@@ -207,7 +214,7 @@ fun StockfishEnginePanel(
             Switch(
                 checked = cfg.infiniteAnalysis,
                 onCheckedChange = { onUpdateSettings(cfg.copy(infiniteAnalysis = it)) },
-                colors = SwitchDefaults.colors(checkedTrackColor = ArenaColors.GoldAccent, checkedThumbColor = Color(0xFF0A0F14)),
+                colors = SwitchDefaults.colors(checkedTrackColor = ArenaColors.GoldAccent, checkedThumbColor = ArenaColors.TextOnAccent),
                 modifier = Modifier.testTag("stockfish_infinite_switch")
             )
         }
@@ -267,6 +274,33 @@ fun StockfishEnginePanel(
             onChange = { onUpdateSettings(cfg.copy(multiPvCount = it.roundToInt().coerceIn(1, 5))) }
         )
 
+        // Stockfish Skill Level slider
+        LabeledSliderControl(
+            label = "Skill Level (0–20)",
+            valueLabel = "${cfg.skillLevel}",
+            value = cfg.skillLevel.toFloat(),
+            range = 0f..20f,
+            steps = 19,
+            enabled = true,
+            onChange = { onUpdateSettings(cfg.copy(skillLevel = it.roundToInt().coerceIn(0, 20))) }
+        )
+
+        // Import custom compiled libstockfish.so & NNUE network file
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onImportBinary,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("engine_import_so_btn")
+            ) {
+                Text("Import .so", color = ArenaColors.TacticalCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+                onClick = onImportNnue,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("engine_import_nnue_btn")
+            ) {
+                Text("Import .nnue", color = ArenaColors.GoldAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
         // Action row: Stop / Clear / Restart
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
@@ -287,7 +321,7 @@ fun StockfishEnginePanel(
             }
             Button(
                 onClick = onRestartProbe,
-                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = Color(0xFF071510)),
+                colors = ButtonDefaults.buttonColors(containerColor = ArenaColors.ElectricGreen, contentColor = ArenaColors.TextOnAccent),
                 modifier = Modifier.weight(1f).height(48.dp).testTag("engine_restart_btn")
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -335,7 +369,7 @@ fun StockfishGplNoticeDialog(
         containerColor = ArenaColors.SurfaceDark,
         title = {
             Text(
-                text = "Stockfish 19 — GPL-3.0 Notice",
+                text = "Stockfish (master aa293168) — GPL-3.0 Notice",
                 style = MaterialTheme.typography.titleMedium,
                 color = ArenaColors.GoldAccent
             )

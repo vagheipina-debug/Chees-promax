@@ -46,6 +46,9 @@ import com.example.chess.data.HeadToHeadEntity
 import com.example.chess.data.MatchHistoryEntity
 import com.example.ui.board.BotAvatarEmblem
 import com.example.ui.theme.ArenaColors
+import com.example.ui.theme.ComicBadgePill
+import com.example.ui.theme.ComicSectionHeader
+import com.example.ui.theme.comicPanel
 import com.example.viewmodel.ArenaUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,13 +73,17 @@ fun HistoryAndLeaderboardScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(ArenaColors.SurfaceDark)
-                .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+                .comicPanel(
+                    background = ArenaColors.SurfaceDark,
+                    borderColor = ArenaColors.InkOutline,
+                    cornerRadius = 12.dp,
+                    borderWidth = 2.5.dp,
+                    shadowOffset = 3.dp
+                )
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("Bot Leaderboard", "Match History (${state.savedHistory.size})").forEachIndexed { idx, label ->
+            listOf("BOT LEADERBOARD", "HISTORY (${state.savedHistory.size})").forEachIndexed { idx, label ->
                 val selected = subTab == idx
                 Box(
                     contentAlignment = Alignment.Center,
@@ -84,14 +91,19 @@ fun HistoryAndLeaderboardScreen(
                         .weight(1f)
                         .height(40.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) ArenaColors.SurfaceHighlight else Color.Transparent)
+                        .background(if (selected) ArenaColors.ElectricGreen else Color.Transparent)
+                        .border(
+                            if (selected) 1.5.dp else 0.dp,
+                            if (selected) ArenaColors.InkOutline else Color.Transparent,
+                            RoundedCornerShape(9.dp)
+                        )
                         .clickable { subTab = idx }
                         .testTag("history_subtab_$idx")
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) ArenaColors.ElectricGreen else ArenaColors.TextSecondary
+                        color = if (selected) ArenaColors.TextOnAccent else ArenaColors.TextSecondary
                     )
                 }
             }
@@ -131,10 +143,9 @@ private fun BotLeaderboardView(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            Text(
-                text = "RANKED BY ACTUAL OFFLINE MATCH RESULTS",
-                style = MaterialTheme.typography.labelSmall,
-                color = ArenaColors.TacticalCyan
+            ComicSectionHeader(
+                title = "RANKED BY ACTUAL OFFLINE RESULTS",
+                accent = ArenaColors.TacticalCyan
             )
         }
 
@@ -144,12 +155,12 @@ private fun BotLeaderboardView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ArenaColors.SurfaceDark)
-                    .border(
-                        1.dp,
-                        if (idx == 0 && stats.totalGames > 0) ArenaColors.ElectricGreen.copy(alpha = 0.6f) else ArenaColors.BorderHairline,
-                        RoundedCornerShape(12.dp)
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = if (idx == 0 && stats.totalGames > 0) ArenaColors.ElectricGreen else ArenaColors.InkOutline,
+                        cornerRadius = 12.dp,
+                        borderWidth = 2.5.dp,
+                        shadowOffset = 3.dp
                     )
                     .padding(11.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -210,10 +221,9 @@ private fun BotLeaderboardView(
         if (headToHead.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "HEAD-TO-HEAD PERFORMANCE MATRIX",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ArenaColors.TacticalCyan
+                ComicSectionHeader(
+                    title = "HEAD-TO-HEAD MATRIX",
+                    accent = ArenaColors.ElectricGreen
                 )
             }
             items(headToHead) { h2h ->
@@ -222,9 +232,13 @@ private fun BotLeaderboardView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ArenaColors.SurfaceDark)
-                        .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(10.dp))
+                        .comicPanel(
+                            background = ArenaColors.SurfaceDark,
+                            borderColor = ArenaColors.InkOutline,
+                            cornerRadius = 10.dp,
+                            borderWidth = 2.dp,
+                            shadowOffset = 2.5.dp
+                        )
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -302,9 +316,13 @@ private fun MatchHistoryListView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ArenaColors.SurfaceDark)
-                    .border(1.dp, ArenaColors.BorderHairline, RoundedCornerShape(12.dp))
+                    .comicPanel(
+                        background = ArenaColors.SurfaceDark,
+                        borderColor = ArenaColors.InkOutline,
+                        cornerRadius = 12.dp,
+                        borderWidth = 2.5.dp,
+                        shadowOffset = 3.dp
+                    )
                     .padding(11.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -318,19 +336,11 @@ private fun MatchHistoryListView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(modeColor.copy(alpha = 0.16f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = modeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = modeColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        ComicBadgePill(
+                            text = modeLabel,
+                            background = modeColor,
+                            textColor = ArenaColors.TextOnAccent
+                        )
                         Text(
                             text = "$whiteLabel vs $blackLabel",
                             style = MaterialTheme.typography.titleSmall,

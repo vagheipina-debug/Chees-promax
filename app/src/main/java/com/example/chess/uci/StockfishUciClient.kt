@@ -82,7 +82,15 @@ class StockfishUciClient(
         }
 
         val nativeLibDir = File(context.applicationInfo.nativeLibraryDir)
-        val binary = File(nativeLibDir, DeviceEngineDefaults.DEFAULT_BINARY_NAME)
+        val bundledBinary = File(nativeLibDir, DeviceEngineDefaults.DEFAULT_BINARY_NAME)
+        val customBinary = customBinaryFile(context)
+        val binary = when {
+            bundledBinary.exists() && bundledBinary.canExecute() -> bundledBinary
+            customBinary.exists() && customBinary.canExecute() -> customBinary
+            bundledBinary.exists() -> bundledBinary
+            customBinary.exists() -> customBinary
+            else -> bundledBinary
+        }
         val binaryExists = binary.exists()
         val binaryExec = binaryExists && binary.canExecute()
 
@@ -95,7 +103,7 @@ class StockfishUciClient(
                 nnueVerification = null,
                 abiSupported = true,
                 status = EngineRuntimeStatus.UNAVAILABLE_MISSING_BINARY,
-                detailMessage = "Native ${DeviceEngineDefaults.DEFAULT_BINARY_NAME} not bundled in jniLibs/${profile.primaryAbi}/."
+                detailMessage = "Native ${DeviceEngineDefaults.DEFAULT_BINARY_NAME} not bundled in jniLibs/${profile.primaryAbi}/ or imported. Use Import Binary below."
             )
         }
         if (!binaryExec) {
@@ -107,11 +115,11 @@ class StockfishUciClient(
                 nnueVerification = null,
                 abiSupported = true,
                 status = EngineRuntimeStatus.ERROR,
-                detailMessage = "${DeviceEngineDefaults.DEFAULT_BINARY_NAME} found but not executable. Ensure useLegacyPackaging = true."
+                detailMessage = "${DeviceEngineDefaults.DEFAULT_BINARY_NAME} found at ${binary.parentFile?.name} but not executable. Ensure useLegacyPackaging = true or re-import binary."
             )
         }
 
-        val nnueFile = extractNnueAssetIfPresent(context, DeviceEngineDefaults.DEFAULT_NNUE_FILENAME)
+        val nnueFile = resolveNnueFile(context, DeviceEngineDefaults.DEFAULT_NNUE_FILENAME)
         val nnueVerification = nnueFile?.let {
             NnueIntegrityVerifier.verifyFile(it, DeviceEngineDefaults.DEFAULT_NNUE_SHA256_PREFIX)
         }
@@ -125,7 +133,7 @@ class StockfishUciClient(
                 nnueVerification = null,
                 abiSupported = true,
                 status = EngineRuntimeStatus.UNAVAILABLE_MISSING_NNUE,
-                detailMessage = "Missing NNUE file ${DeviceEngineDefaults.DEFAULT_NNUE_FILENAME} in app assets."
+                detailMessage = "Missing NNUE file ${DeviceEngineDefaults.DEFAULT_NNUE_FILENAME}. Import it below or place in app assets."
             )
             nnueVerification?.isValid == false -> profile to StockfishProbeReport(
                 binaryFound = true,
@@ -148,6 +156,12 @@ class StockfishUciClient(
                 detailMessage = "${DeviceEngineDefaults.TARGET_STOCKFISH_VERSION} ready (${profile.primaryAbi}) • ${nnueVerification?.message}"
             )
         }
+    }
+
+    private fun resolveNnueFile(context: Context, fileName: String): File? {
+        val customTarget = customNnueFile(context, fileName)
+        if (customTarget.exists() && customTarget.length() > 1024L) return customTarget
+        return extractNnueAssetIfPresent(context, fileName)
     }
 
     private fun extractNnueAssetIfPresent(context: Context, fileName: String): File? {
@@ -270,6 +284,12 @@ class StockfishUciClient(
         }
         if (supportedOptions.isEmpty() || "MultiPV" in supportedOptions) {
             proc.sendLine(UciCommandBuilder.setOption("MultiPV", settings.multiPvCount))
+        }
+        if ("Skill Level" in supportedOptions) {
+            proc.sendLine(UciCommandBuilder.setOption("Skill Level", settings.skillLevel.coerceIn(0, 20)))
+        }
+        if ("UCI_ShowWDL" in supportedOptions) {
+            proc.sendLine(UciCommandBuilder.setOption("UCI_ShowWDL", settings.showWdl))
         }
         if (nnueFile != null && (supportedOptions.isEmpty() || "EvalFile" in supportedOptions)) {
             proc.sendLine(UciCommandBuilder.setOption("EvalFile", nnueFile.absolutePath))
@@ -489,6 +509,22 @@ class StockfishUciClient(
     }
 
     companion object {
+        fun customEngineDir(context: Context): File =
+            File(context.filesDir, DeviceEngineDefaults.CUSTOM_DIR_NAME).apply { mkdirs() }
+
+        fun customBinaryFile(context: Context): File =
+            File(customEngineDir(context), DeviceEngineDefaults.DEFAULT_BINARY_NAME)
+
+        fun customNnueFile(context: Context, fileName: String = DeviceEngineDefaults.DEFAULT_NNUE_FILENAME): File =
+            File(customEngineDir(context), fileName)
+
+        fun resolveActiveNnueFile(context: Context): File? {
+            val custom = customNnueFile(context, DeviceEngineDefaults.DEFAULT_NNUE_FILENAME)
+            if (custom.exists() && custom.length() > 1024L) return custom
+            val extracted = File(context.filesDir, DeviceEngineDefaults.DEFAULT_NNUE_FILENAME)
+            return extracted.takeIf { it.exists() && it.length() > 1024L }
+        }
+
         private fun createNativeProcessTransport(binary: File): UciTransport {
             val pb = ProcessBuilder(binary.absolutePath).redirectErrorStream(true)
             pb.directory(binary.parentFile)
